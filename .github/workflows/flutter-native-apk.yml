@@ -31,7 +31,7 @@ jobs:
           java-version: '17'
       - name: Generate native Android project
         run: flutter create --platforms android --org com.explapp --project-name explapp_pdf_studio .
-      - name: Reopen synthetic native Word and Excel exports
+      - name: Verify native Office exports and OCR model selection
         run: |
           gradle_version="$(bash android/gradlew --version | sed -n 's/^Gradle //p')"
           test -n "$gradle_version"

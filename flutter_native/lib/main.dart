@@ -30,6 +30,7 @@ class StudioHome extends StatefulWidget {
 class _StudioHomeState extends State<StudioHome> {
   final List<String> files = [];
   String mode = 'merge';
+  String ocrLanguage = 'ara+eng';
   bool busy = false;
   String? result;
   String? error;
@@ -97,6 +98,7 @@ class _StudioHomeState extends State<StudioHome> {
         'operation': mode, 'inputs': files, 'output': path,
         'pages': pages.text, 'degrees': int.tryParse(rotation.text) ?? 90,
         'query': query.text,
+        if (mode == 'ocr') 'ocrLanguage': ocrLanguage,
       });
       if (!await File(path).exists()) throw Exception('لم ينتج الملف المتوقع');
       setState(()=>result=path);
@@ -166,6 +168,23 @@ class _StudioHomeState extends State<StudioHome> {
         ...files.map((f)=>ListTile(dense:true,leading:const Icon(Icons.picture_as_pdf),title:Text(f.split('/').last,maxLines:1,overflow:TextOverflow.ellipsis))),
         if (mode=='split' || mode=='delete' || mode=='reorder') TextField(controller:pages,decoration:InputDecoration(labelText:mode=='delete'?'الصفحات المراد حذفها':mode=='reorder'?'الترتيب الجديد لكل الصفحات':'الصفحات المراد استخراجها',helperText:mode=='reorder'?'مثال لملف من 4 صفحات: 3,1,4,2':'مثال: 1-3,5'),keyboardType:TextInputType.text),
         if (mode=='markdown' || mode=='html' || mode=='docx' || mode=='tables') const Padding(padding:EdgeInsets.symmetric(vertical:8),child:Text('تحويل النصوص القابلة للاستخراج فقط؛ لا يحافظ هذا الإصدار على التخطيط والصور والجداول الأصلية.')),
+        if (mode == 'ocr') ...[
+          const Text('لغة التعرف الضوئي'),
+          DropdownButton<String>(
+            key: const ValueKey('ocr-language'),
+            value: ocrLanguage,
+            isExpanded: true,
+            items: const [
+              DropdownMenuItem(value: 'ara+eng', child: Text('العربية والإنجليزية')),
+              DropdownMenuItem(value: 'ara', child: Text('العربية فقط')),
+              DropdownMenuItem(value: 'eng', child: Text('الإنجليزية فقط')),
+            ],
+            onChanged: busy ? null : (value) {
+              if (value != null) setState(() => ocrLanguage = value);
+            },
+          ),
+          const Text('النماذج مضمّنة وتعمل دون اتصال. اختر لغة واحدة إذا كانت كل الصفحات بها، وراجع النص والأرقام بعد الاستخراج.'),
+        ],
         if (mode=='watermark') TextField(controller:query,decoration:const InputDecoration(labelText:'نص العلامة المائية (عربي أو إنجليزي)')),
         if (mode=='search') TextField(controller:query,decoration:const InputDecoration(labelText:'الكلمة أو العبارة المراد البحث عنها')),
         if (mode=='blank') const Padding(padding:EdgeInsets.symmetric(vertical:8),child:Text('سيُفحص محتوى الصفحات بصريًا بدقة منخفضة. تأكد من الملف الناتج قبل حذف الأصل.')),

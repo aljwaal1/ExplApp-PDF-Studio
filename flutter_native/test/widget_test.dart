@@ -3,6 +3,27 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:explapp_pdf_studio/main.dart';
 
 void main() {
+  testWidgets('OCR language selector starts mixed and offers local alternatives', (tester) async {
+    await tester.pumpWidget(const PdfStudioApp());
+    final tool = find.text('OCR عربي وإنجليزي (دون إنترنت)');
+    await tester.scrollUntilVisible(tool, 240, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(tool);
+    await tester.tap(tool);
+    await tester.pumpAndSettle();
+    final selector = find.byKey(const ValueKey('ocr-language'));
+    await tester.scrollUntilVisible(selector, 240, scrollable: find.byType(Scrollable).first);
+    expect(tester.widget<DropdownButton<String>>(selector).value, 'ara+eng');
+    await tester.tap(selector);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('العربية فقط').last);
+    await tester.pumpAndSettle();
+    expect(tester.widget<DropdownButton<String>>(selector).value, 'ara');
+    await tester.tap(selector);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الإنجليزية فقط').last);
+    await tester.pumpAndSettle();
+    expect(tester.widget<DropdownButton<String>>(selector).value, 'eng');
+  });
   testWidgets('Native PDF Studio renders tool choices', (tester) async {
     await tester.pumpWidget(const PdfStudioApp());
     expect(find.text('ExplApp PDF Studio'), findsOneWidget);
