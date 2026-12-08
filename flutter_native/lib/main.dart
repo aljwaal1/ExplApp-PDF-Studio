@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
@@ -16,8 +17,14 @@ class PdfStudioApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'ExplApp PDF Studio',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff2859d8)), useMaterial3: true),
-    home: const Directionality(textDirection: TextDirection.rtl, child: StudioHome()),
+    theme: ThemeData(
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff2859d8)),
+      useMaterial3: true,
+    ),
+    home: const Directionality(
+      textDirection: TextDirection.rtl,
+      child: StudioHome(),
+    ),
   );
 }
 
@@ -32,6 +39,10 @@ class _StudioHomeState extends State<StudioHome> {
   String mode = 'merge';
   String ocrLanguage = 'ara+eng';
   bool busy = false;
+  bool showTools = true;
+  String toolSearch = '';
+  final toolSearchController = TextEditingController();
+  final scrollController = ScrollController();
   String? result;
   String? error;
   String? previewPath;
@@ -42,23 +53,97 @@ class _StudioHomeState extends State<StudioHome> {
   final query = TextEditingController();
 
   @override
-  void dispose() {pages.dispose(); rotation.dispose(); query.dispose(); super.dispose();}
+  void dispose() {
+    toolSearchController.dispose();
+    scrollController.dispose();
+    pages.dispose();
+    rotation.dispose();
+    query.dispose();
+    super.dispose();
+  }
+
+  void resetPreview() {
+    previewPath = null;
+    previewPage = 1;
+    previewTotal = 0;
+  }
+
+  void selectTool(String selected) {
+    if (busy) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      if (mode != selected) {
+        mode = selected;
+        files.clear();
+        result = null;
+        error = null;
+        resetPreview();
+      }
+      showTools = false;
+    });
+    if (scrollController.hasClients) scrollController.jumpTo(0);
+  }
+
+  String normalizeSearch(String value) => value
+      .toLowerCase()
+      .replaceAll(RegExp(r'[أإآ]'), 'ا')
+      .replaceAll(RegExp(r'[ً-ْـ]'), '')
+      .trim();
 
   Future<void> pick() async {
-    final picked = await FilePicker.platform.pickFiles(
-      type: FileType.custom, allowedExtensions: mode == 'imagespdf' ? ['png','jpg','jpeg'] : ['pdf'],
-      allowMultiple: mode == 'merge' || mode == 'imagespdf' || mode == 'compare' || mode == 'batch' || mode == 'batchmerge', withData: false,
-    );
-    if (picked == null) return;
-    final paths = picked.files.map((f) => f.path).whereType<String>().toList();
-    setState(() {files..clear()..addAll(paths); result = null; error = null; previewPath = null; previewPage = 1; previewTotal = 0;});
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final picked = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: mode == 'imagespdf'
+            ? ['png', 'jpg', 'jpeg']
+            : ['pdf'],
+        allowMultiple:
+            mode == 'merge' ||
+            mode == 'imagespdf' ||
+            mode == 'compare' ||
+            mode == 'batch' ||
+            mode == 'batchmerge',
+        withData: false,
+      );
+      if (!mounted || picked == null) return;
+      final paths = picked.files
+          .map((f) => f.path)
+          .whereType<String>()
+          .toList();
+      if (paths.length != picked.files.length || paths.isEmpty) {
+        setState(
+          () => error = 'تعذر الوصول إلى الملفات المختارة. جرّب اختيارها من ذاكرة الهاتف.',
+        );
+        return;
+      }
+      setState(() {
+        files
+          ..clear()
+          ..addAll(paths);
+        result = null;
+        resetPreview();
+      });
+    } catch (_) {
+      if (mounted)
+        setState(() => error = 'تعذر فتح منتقي الملفات. حاول مرة أخرى.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   Future<void> preview({int page = 1}) async {
     if (files.isEmpty || busy) return;
     setState(() => busy = true);
     try {
-      final response = await channel.invokeMapMethod<String, dynamic>('preview', {'source': files.first, 'page': page});
+      final response = await channel.invokeMapMethod<String, dynamic>(
+        'preview',
+        {'source': files.first, 'page': page},
+      );
       if (!mounted) return;
       setState(() {
         previewPath = response?['path'] as String?;
@@ -76,136 +161,486 @@ class _StudioHomeState extends State<StudioHome> {
   Future<void> saveAs() async {
     if (result == null) return;
     try {
-      final saved = await channel.invokeMethod<String>('saveAs', {'source': result});
+      final saved = await channel.invokeMethod<String>('saveAs', {
+        'source': result,
+      });
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(saved == null ? 'لم يتم الحفظ' : 'تم الحفظ في الموقع الذي اخترته')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            saved == null ? 'لم يتم الحفظ' : 'تم الحفظ في الموقع الذي اخترته',
+          ),
+        ),
+      );
     } on PlatformException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message ?? 'تعذر حفظ الملف')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message ?? 'تعذر حفظ الملف')));
     }
   }
 
   Future<void> execute() async {
-    if (files.isEmpty) {setState(()=>error='اختر ملف PDF أولًا');return;}
-    if ((mode == 'merge' || mode == 'compare') && files.length < 2) {setState(()=>error='اختر ملفين على الأقل للدمج');return;}
-    setState(() {busy = true; result = null; error = null;});
+    if (busy) return;
+    if (files.isEmpty) {
+      setState(
+        () => error = mode == 'imagespdf'
+            ? 'اختر الصور أولًا'
+            : 'اختر ملف PDF أولًا',
+      );
+      return;
+    }
+    if (mode == 'compare' && files.length != 2) {
+      setState(() => error = 'اختر ملفي PDF بالضبط للمقارنة.');
+      return;
+    }
+    if ((mode == 'merge' || mode == 'batchmerge') && files.length < 2) {
+      setState(() => error = 'اختر ملفين على الأقل للدمج.');
+      return;
+    }
+    setState(() {
+      busy = true;
+      result = null;
+      error = null;
+    });
     try {
       final folder = await getApplicationDocumentsDirectory();
-      final extension = <String,String>{'text':'txt','search':'txt','render':'zip','markdown':'md','html':'html','docx':'docx','compare':'txt','chapters':'csv','tables':'csv','batch':'zip','ocr':'txt','chapterpdf':'zip','batchmerge':'pdf','xlsx':'xlsx'}[mode] ?? 'pdf';
-      final name = 'ExplApp-${mode}-${DateTime.now().millisecondsSinceEpoch}.$extension';
+      final extension =
+          <String, String>{
+            'text': 'txt',
+            'search': 'txt',
+            'render': 'zip',
+            'markdown': 'md',
+            'html': 'html',
+            'docx': 'docx',
+            'compare': 'txt',
+            'chapters': 'csv',
+            'tables': 'csv',
+            'batch': 'zip',
+            'ocr': 'txt',
+            'chapterpdf': 'zip',
+            'batchmerge': 'pdf',
+            'xlsx': 'xlsx',
+          }[mode] ??
+          'pdf';
+      final name =
+          'ExplApp-${mode}-${DateTime.now().millisecondsSinceEpoch}.$extension';
       final path = '${folder.path}/$name';
       await channel.invokeMethod<void>('process', {
-        'operation': mode, 'inputs': files, 'output': path,
-        'pages': pages.text, 'degrees': int.tryParse(rotation.text) ?? 90,
+        'operation': mode,
+        'inputs': files,
+        'output': path,
+        'pages': pages.text,
+        'degrees': int.tryParse(rotation.text) ?? 90,
         'query': query.text,
         if (mode == 'ocr') 'ocrLanguage': ocrLanguage,
       });
       if (!await File(path).exists()) throw Exception('لم ينتج الملف المتوقع');
-      setState(()=>result=path);
+      if (mounted) setState(() => result = path);
     } on PlatformException catch (e) {
-      setState(()=>error=e.message??'تعذر تنفيذ العملية');
-    } catch (e) {
-      setState(()=>error=e.toString());
-    } finally {if(mounted)setState(()=>busy=false);}
+      if (mounted) setState(() => error = e.message ?? 'تعذر تنفيذ العملية');
+    } catch (_) {
+      if (mounted)
+        setState(
+          () => error = 'تعذر إنشاء النتيجة. تحقّق من الملف والمساحة المتوفرة وحاول مرة أخرى.',
+        );
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final actions = <(String,String,IconData)>[
-      ('merge','دمج ملفات PDF',Icons.layers),
-      ('split','استخراج صفحات',Icons.content_cut),
-      ('rotate','تدوير الصفحات',Icons.rotate_right),
-      ('delete','حذف صفحات محددة',Icons.delete_outline),
-      ('reverse','عكس ترتيب الصفحات',Icons.swap_vert),
-      ('reorder','إعادة ترتيب الصفحات',Icons.reorder),
-      ('text','استخراج النص إلى TXT',Icons.text_snippet_outlined),
-      ('search','بحث نصي داخل PDF',Icons.search),
-      ('blank','حذف الصفحات البيضاء',Icons.layers_clear),
-      ('render','PDF إلى صور PNG',Icons.image_outlined),
-      ('imagespdf','صور إلى PDF',Icons.photo_library_outlined),
-      ('markdown','PDF إلى Markdown',Icons.description_outlined),
-      ('html','PDF إلى HTML',Icons.code),
-      ('docx','PDF إلى Word DOCX',Icons.article_outlined),
-      ('compare','مقارنة نصية لملفين',Icons.compare_arrows),
-      ('chapters','فهرسة عناوين الفصول CSV',Icons.menu_book_outlined),
-      ('tables','استخراج صفوف CSV مبدئي',Icons.table_chart_outlined),
-      ('xlsx','استخراج صفوف إلى Excel XLSX',Icons.grid_on_outlined),
-      ('ocr','OCR عربي وإنجليزي (دون إنترنت)',Icons.document_scanner_outlined),
-      ('batch','استخراج نصوص جماعي ZIP',Icons.archive_outlined),
-      ('chapterpdf','تقسيم فصول الكتاب PDF ZIP',Icons.auto_stories_outlined),
-      ('batchmerge','دمج جماعي لملفات PDF',Icons.library_add_outlined),
-      ('number','ترقيم صفحات PDF',Icons.format_list_numbered),
-      ('watermark','علامة مائية عربية وإنجليزية',Icons.branding_watermark),
+    final actions = <(String, String, IconData)>[
+      ('merge', 'دمج ملفات PDF', Icons.layers),
+      ('split', 'استخراج صفحات', Icons.content_cut),
+      ('rotate', 'تدوير الصفحات', Icons.rotate_right),
+      ('delete', 'حذف صفحات محددة', Icons.delete_outline),
+      ('reverse', 'عكس ترتيب الصفحات', Icons.swap_vert),
+      ('reorder', 'إعادة ترتيب الصفحات', Icons.reorder),
+      ('text', 'استخراج النص إلى TXT', Icons.text_snippet_outlined),
+      ('search', 'بحث نصي داخل PDF', Icons.search),
+      ('blank', 'حذف الصفحات البيضاء', Icons.layers_clear),
+      ('render', 'PDF إلى صور PNG', Icons.image_outlined),
+      ('imagespdf', 'صور إلى PDF', Icons.photo_library_outlined),
+      ('markdown', 'PDF إلى Markdown', Icons.description_outlined),
+      ('html', 'PDF إلى HTML', Icons.code),
+      ('docx', 'PDF إلى Word DOCX', Icons.article_outlined),
+      ('compare', 'مقارنة نصية لملفين', Icons.compare_arrows),
+      ('chapters', 'فهرسة عناوين الفصول CSV', Icons.menu_book_outlined),
+      ('tables', 'استخراج صفوف CSV مبدئي', Icons.table_chart_outlined),
+      ('xlsx', 'استخراج صفوف إلى Excel XLSX', Icons.grid_on_outlined),
+      (
+        'ocr',
+        'OCR عربي وإنجليزي (دون إنترنت)',
+        Icons.document_scanner_outlined,
+      ),
+      ('batch', 'استخراج نصوص جماعي ZIP', Icons.archive_outlined),
+      ('chapterpdf', 'تقسيم فصول الكتاب PDF ZIP', Icons.auto_stories_outlined),
+      ('batchmerge', 'دمج جماعي لملفات PDF', Icons.library_add_outlined),
+      ('number', 'ترقيم صفحات PDF', Icons.format_list_numbered),
+      ('watermark', 'علامة مائية عربية وإنجليزية', Icons.branding_watermark),
     ];
+    const keywords = {
+      'merge': 'merge دمج جمع',
+      'split': 'split extract قص فصل',
+      'rotate': 'rotate',
+      'render': 'png image',
+      'imagespdf': 'jpg jpeg صور',
+      'compare': 'compare مقارنة فرق',
+      'xlsx': 'excel اكسل اكسيل جداول',
+      'ocr': 'ocr scan سكانر ماسح تعرف ضوئي من صورة',
+      'blank': 'blank صفحات فارغة',
+      'watermark': 'watermark ختم',
+    };
+    final searchTerms = normalizeSearch(toolSearch).split(RegExp(r'\s+'));
+    final matches = actions.where((action) {
+      final key = action.$1;
+      final terms = normalizeSearch('${action.$2} $key ${keywords[key] ?? ''}');
+      return searchTerms.every((term) => terms.contains(term));
+    }).toList();
+    final selected = actions.firstWhere((action) => action.$1 == mode);
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('ExplApp PDF Studio'),centerTitle:true),
-      body: SafeArea(child: ListView(padding: const EdgeInsets.all(16),children: [
-        Container(padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(color:const Color(0xff2859d8),borderRadius:BorderRadius.circular(22)),
-          child: const Column(crossAxisAlignment: CrossAxisAlignment.start,children:[
-            Text('أدوات PDF أصلية',style:TextStyle(color:Colors.white,fontSize:23,fontWeight:FontWeight.bold)),
-            SizedBox(height:8),
-            Text('معالجة محلية على الهاتف، بلا متصفح أو رفع الملفات إلى خادم.',style:TextStyle(color:Colors.white)),
-          ])),
-        const SizedBox(height:20),
-        Text('اختر الوظيفة',style:Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height:8),
-        ...actions.map((a)=>Card(child:RadioListTile<String>(
-          title:Text(a.$2),secondary:Icon(a.$3),value:a.$1,groupValue:mode,
-          onChanged:(v)=>setState(() {mode=v!;files.clear();result=null;error=null;}),
-        ))),
-        const SizedBox(height:12),
-        FilledButton.icon(onPressed:busy?null:pick,icon:const Icon(Icons.folder_open),label:Text(mode=='imagespdf'?'اختيار الصور':mode=='merge'||mode=='compare'||mode=='batch'||mode=='batchmerge'?'اختيار ملفات PDF':'اختيار ملف PDF')),
-        if (files.isNotEmpty && mode != 'imagespdf') OutlinedButton.icon(onPressed:busy?null:()=>preview(),icon:const Icon(Icons.preview),label:const Text('معاينة PDF')),
-        if (previewPath != null) Card(child:Column(children:[
-          SizedBox(height:380,child:InteractiveViewer(minScale:0.8,maxScale:5,child:Image.file(File(previewPath!),fit:BoxFit.contain))),
-          Row(mainAxisAlignment:MainAxisAlignment.center,children:[
-            IconButton(onPressed:busy||previewPage<=1?null:()=>preview(page:previewPage-1),icon:const Icon(Icons.chevron_right)),
-            Text('صفحة $previewPage من $previewTotal'),
-            IconButton(onPressed:busy||previewPage>=previewTotal?null:()=>preview(page:previewPage+1),icon:const Icon(Icons.chevron_left)),
-          ])
-        ])),
-        ...files.map((f)=>ListTile(dense:true,leading:const Icon(Icons.picture_as_pdf),title:Text(f.split('/').last,maxLines:1,overflow:TextOverflow.ellipsis))),
-        if (mode=='split' || mode=='delete' || mode=='reorder') TextField(controller:pages,decoration:InputDecoration(labelText:mode=='delete'?'الصفحات المراد حذفها':mode=='reorder'?'الترتيب الجديد لكل الصفحات':'الصفحات المراد استخراجها',helperText:mode=='reorder'?'مثال لملف من 4 صفحات: 3,1,4,2':'مثال: 1-3,5'),keyboardType:TextInputType.text),
-        if (mode=='markdown' || mode=='html' || mode=='docx' || mode=='tables') const Padding(padding:EdgeInsets.symmetric(vertical:8),child:Text('تحويل النصوص القابلة للاستخراج فقط؛ لا يحافظ هذا الإصدار على التخطيط والصور والجداول الأصلية.')),
-        if (mode == 'ocr') ...[
-          const Text('لغة التعرف الضوئي'),
-          DropdownButton<String>(
-            key: const ValueKey('ocr-language'),
-            value: ocrLanguage,
-            isExpanded: true,
-            items: const [
-              DropdownMenuItem(value: 'ara+eng', child: Text('العربية والإنجليزية')),
-              DropdownMenuItem(value: 'ara', child: Text('العربية فقط')),
-              DropdownMenuItem(value: 'eng', child: Text('الإنجليزية فقط')),
+      appBar: AppBar(
+        title: const Text('ExplApp PDF Studio'),
+        centerTitle: true,
+      ),
+      body: SafeArea(
+        child: ListView(
+          controller: scrollController,
+          padding: const EdgeInsets.all(16),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: const Color(0xff2859d8),
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'أدوات PDF أصلية',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 23,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    'معالجة محلية على الهاتف، بلا متصفح أو رفع الملفات إلى خادم.',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            if (showTools) ...[
+              Text(
+                'اختر الوظيفة',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: toolSearchController,
+                key: const ValueKey('tool-search'),
+                decoration: InputDecoration(
+                  labelText: 'ابحث عن أداة',
+                  hintText: 'مثال: إكسل أو OCR',
+                  border: const OutlineInputBorder(),
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: toolSearch.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'مسح البحث',
+                          onPressed: () {
+                            toolSearchController.clear();
+                            setState(() => toolSearch = '');
+                          },
+                          icon: const Icon(Icons.clear),
+                        ),
+                ),
+                onChanged: (value) => setState(() => toolSearch = value),
+              ),
+              const SizedBox(height: 8),
+              if (matches.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Text('لا توجد أدوات مطابقة'),
+                ),
+              ...matches.map(
+                (action) => Card(
+                  child: RadioListTile<String>(
+                    title: Text(action.$2),
+                    secondary: Icon(action.$3),
+                    value: action.$1,
+                    groupValue: mode,
+                    toggleable: true,
+                    onChanged: busy ? null : (_) => selectTool(action.$1),
+                  ),
+                ),
+              ),
+            ] else ...[
+              Card(
+                color: colors.primaryContainer,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'الأداة المختارة',
+                        style: TextStyle(color: colors.onPrimaryContainer),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        selected.$2,
+                        style: Theme.of(context).textTheme.titleLarge
+                            ?.copyWith(color: colors.onPrimaryContainer),
+                      ),
+                      TextButton(
+                        onPressed: busy
+                            ? null
+                            : () {
+                                toolSearchController.clear();
+                                setState(() {
+                                  showTools = true;
+                                  toolSearch = '';
+                                });
+                                if (scrollController.hasClients)
+                                  scrollController.jumpTo(0);
+                              },
+                        child: const Text('تغيير الأداة'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
-            onChanged: busy ? null : (value) {
-              if (value != null) setState(() => ocrLanguage = value);
-            },
-          ),
-          const Text('النماذج مضمّنة وتعمل دون اتصال. اختر لغة واحدة إذا كانت كل الصفحات بها، وراجع النص والأرقام بعد الاستخراج.'),
-        ],
-        if (mode=='watermark') TextField(controller:query,decoration:const InputDecoration(labelText:'نص العلامة المائية (عربي أو إنجليزي)')),
-        if (mode=='search') TextField(controller:query,decoration:const InputDecoration(labelText:'الكلمة أو العبارة المراد البحث عنها')),
-        if (mode=='blank') const Padding(padding:EdgeInsets.symmetric(vertical:8),child:Text('سيُفحص محتوى الصفحات بصريًا بدقة منخفضة. تأكد من الملف الناتج قبل حذف الأصل.')),
-        if (mode=='rotate') DropdownButtonFormField<String>(
-          value: rotation.text,items:['90','180','270'].map((d)=>DropdownMenuItem(value:d,child:Text('$d درجة'))).toList(),
-          onChanged:(v)=>setState(()=>rotation.text=v??'90'),decoration:const InputDecoration(labelText:'زاوية التدوير'),
+            if (!showTools) ...[
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                key: const ValueKey('pick-files'),
+                onPressed: busy ? null : pick,
+                icon: const Icon(Icons.folder_open),
+                label: Text(
+                  mode == 'imagespdf'
+                      ? 'اختيار الصور'
+                      : mode == 'merge' ||
+                            mode == 'compare' ||
+                            mode == 'batch' ||
+                            mode == 'batchmerge'
+                      ? 'اختيار ملفات PDF'
+                      : 'اختيار ملف PDF',
+                ),
+              ),
+              if (files.isNotEmpty && mode != 'imagespdf')
+                OutlinedButton.icon(
+                  onPressed: busy ? null : () => preview(),
+                  icon: const Icon(Icons.preview),
+                  label: const Text('معاينة PDF'),
+                ),
+              if (previewPath != null)
+                Card(
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        height: 380,
+                        child: InteractiveViewer(
+                          minScale: 0.8,
+                          maxScale: 5,
+                          child: Image.file(
+                            File(previewPath!),
+                            fit: BoxFit.contain,
+                          ),
+                        ),
+                      ),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          IconButton(
+                            onPressed: busy || previewPage <= 1
+                                ? null
+                                : () => preview(page: previewPage - 1),
+                            icon: const Icon(Icons.chevron_right),
+                          ),
+                          Text('صفحة $previewPage من $previewTotal'),
+                          IconButton(
+                            onPressed: busy || previewPage >= previewTotal
+                                ? null
+                                : () => preview(page: previewPage + 1),
+                            icon: const Icon(Icons.chevron_left),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ...files.map(
+                (f) => ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.picture_as_pdf),
+                  title: Text(
+                    f.split('/').last,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+              if (mode == 'split' || mode == 'delete' || mode == 'reorder')
+                TextField(
+                  controller: pages,
+                  decoration: InputDecoration(
+                    labelText: mode == 'delete'
+                        ? 'الصفحات المراد حذفها'
+                        : mode == 'reorder'
+                        ? 'الترتيب الجديد لكل الصفحات'
+                        : 'الصفحات المراد استخراجها',
+                    helperText: mode == 'reorder'
+                        ? 'مثال لملف من 4 صفحات: 3,1,4,2'
+                        : 'مثال: 1-3,5',
+                  ),
+                  keyboardType: TextInputType.text,
+                ),
+              if (mode == 'markdown' ||
+                  mode == 'html' ||
+                  mode == 'docx' ||
+                  mode == 'tables')
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    'تحويل النصوص القابلة للاستخراج فقط؛ لا يحافظ هذا الإصدار على التخطيط والصور والجداول الأصلية.',
+                  ),
+                ),
+              if (mode == 'ocr') ...[
+                const Text('لغة التعرف الضوئي'),
+                DropdownButton<String>(
+                  key: const ValueKey('ocr-language'),
+                  value: ocrLanguage,
+                  isExpanded: true,
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'ara+eng',
+                      child: Text('العربية والإنجليزية'),
+                    ),
+                    DropdownMenuItem(value: 'ara', child: Text('العربية فقط')),
+                    DropdownMenuItem(
+                      value: 'eng',
+                      child: Text('الإنجليزية فقط'),
+                    ),
+                  ],
+                  onChanged: busy
+                      ? null
+                      : (value) {
+                          if (value != null)
+                            setState(() => ocrLanguage = value);
+                        },
+                ),
+                const Text(
+                  'النماذج مضمّنة وتعمل دون اتصال. اختر لغة واحدة إذا كانت كل الصفحات بها، وراجع النص والأرقام بعد الاستخراج.',
+                ),
+              ],
+              if (mode == 'watermark')
+                TextField(
+                  controller: query,
+                  decoration: const InputDecoration(
+                    labelText: 'نص العلامة المائية (عربي أو إنجليزي)',
+                  ),
+                ),
+              if (mode == 'search')
+                TextField(
+                  controller: query,
+                  decoration: const InputDecoration(
+                    labelText: 'الكلمة أو العبارة المراد البحث عنها',
+                  ),
+                ),
+              if (mode == 'blank')
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    'سيُفحص محتوى الصفحات بصريًا بدقة منخفضة. تأكد من الملف الناتج قبل حذف الأصل.',
+                  ),
+                ),
+              if (mode == 'rotate')
+                DropdownButtonFormField<String>(
+                  value: rotation.text,
+                  items: ['90', '180', '270']
+                      .map(
+                        (d) =>
+                            DropdownMenuItem(value: d, child: Text('$d درجة')),
+                      )
+                      .toList(),
+                  onChanged: (v) => setState(() => rotation.text = v ?? '90'),
+                  decoration: const InputDecoration(labelText: 'زاوية التدوير'),
+                ),
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                key: const ValueKey('execute-tool'),
+                onPressed: busy ? null : execute,
+                icon: const Icon(Icons.play_arrow),
+                label: Text(busy ? 'جار المعالجة...' : 'تنفيذ العملية'),
+              ),
+              if (busy) const LinearProgressIndicator(),
+              if (error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Material(
+                      color: colors.errorContainer,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text(
+                          error!,
+                          style: TextStyle(color: colors.onErrorContainer),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (result != null)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      children: [
+                        const Text(
+                          'تم إنشاء الملف محليًا',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        Text(result!.split('/').last),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            TextButton.icon(
+                              onPressed: () => OpenFilex.open(result!),
+                              icon: const Icon(Icons.open_in_new),
+                              label: const Text('فتح'),
+                            ),
+                            TextButton.icon(
+                              onPressed: saveAs,
+                              icon: const Icon(Icons.save_alt),
+                              label: const Text('حفظ باسم'),
+                            ),
+                            TextButton.icon(
+                              onPressed: () =>
+                                  Share.shareXFiles([XFile(result!)]),
+                              icon: const Icon(Icons.share),
+                              label: const Text('حفظ / مشاركة'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ],
         ),
-        const SizedBox(height:14),
-        FilledButton.icon(onPressed:busy?null:execute,icon:const Icon(Icons.play_arrow),label:Text(busy?'جار المعالجة...':'تنفيذ العملية')),
-        if (busy) const LinearProgressIndicator(),
-        if (error!=null) Padding(padding:const EdgeInsets.only(top:14),child:Text(error!,style:const TextStyle(color:Colors.red))),
-        if (result!=null) Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(children:[
-          const Text('تم إنشاء الملف محليًا',style:TextStyle(fontWeight:FontWeight.bold)),
-          Text(result!.split('/').last),
-          Wrap(spacing:8,children:[
-            TextButton.icon(onPressed:()=>OpenFilex.open(result!),icon:const Icon(Icons.open_in_new),label:const Text('فتح')),
-            TextButton.icon(onPressed:saveAs,icon:const Icon(Icons.save_alt),label:const Text('حفظ باسم')),
-            TextButton.icon(onPressed:()=>Share.shareXFiles([XFile(result!)]),icon:const Icon(Icons.share),label:const Text('حفظ / مشاركة')),
-          ])
-        ]))),
-      ])),
+      ),
     );
   }
 }
