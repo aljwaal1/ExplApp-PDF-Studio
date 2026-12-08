@@ -31,10 +31,31 @@ jobs:
           java-version: '17'
       - name: Generate native Android project
         run: flutter create --platforms android --org com.explapp --project-name explapp_pdf_studio .
+      - name: Verify native Office exports and OCR model selection
+        run: |
+          gradle_version="$(bash android/gradlew --version | sed -n 's/^Gradle //p')"
+          test -n "$gradle_version"
+          gradle_lib="$(find "${GRADLE_USER_HOME:-$HOME/.gradle}/wrapper/dists" -type d -path "*/gradle-$gradle_version/lib" -print -quit)"
+          test -n "$gradle_lib"
+          python3 -m venv "$RUNNER_TEMP/pdf-native-test"
+          "$RUNNER_TEMP/pdf-native-test/bin/python" -m pip install -r native_output_test/requirements.txt
+          PYTHON="$RUNNER_TEMP/pdf-native-test/bin/python" bash native_output_test/run.sh "$gradle_lib"
       - name: Configure PDFBox for Android
         run: |
-          cp android_native/MainActivity.kt android/app/src/main/kotlin/com/explapp/explapp_pdf_studio/MainActivity.kt
-          printf '\n// Native offline PDF engine\ndependencies {\n    implementation("com.tom-roush:pdfbox-android:2.0.27.0")\n}\n' >> android/app/build.gradle.kts
+          cp android_native/*.kt android/app/src/main/kotlin/com/explapp/explapp_pdf_studio/
+          printf '\n// Native offline PDF engine\ndependencies {\n    implementation("com.tom-roush:pdfbox-android:2.0.27.0")\n    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")\n}\n' >> android/app/build.gradle.kts
+      - name: Configure JitPack OCR dependency
+        run: |
+          sed -i '/mavenCentral()/a\\        maven(url = "https://jitpack.io")' android/build.gradle.kts
+      - name: Bundle offline OCR language models
+        run: |
+          mkdir -p android/app/src/main/assets/tessdata
+          for lang in ara eng; do
+            curl --fail --location --retry 3 --silent --show-error \
+              "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/${lang}.traineddata" \
+              -o "android/app/src/main/assets/tessdata/${lang}.traineddata"
+            test -s "android/app/src/main/assets/tessdata/${lang}.traineddata"
+          done
       - name: Get dependencies
         run: flutter pub get
       - name: Analyze
@@ -50,6 +71,18 @@ jobs:
             rm -rf "$ANDROID_HOME/ndk/28.2.13676358" "$ANDROID_SDK_ROOT/ndk/28.2.13676358"
             sleep 8
           done
+      - name: Verify APK signature, package, and offline OCR models
+        run: |
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          unzip -tq "$apk"
+          "$build_tools/apksigner" verify --print-certs "$apk"
+          manifest="$("$build_tools/aapt" dump badging "$apk")"
+          grep -F "package: name='com.explapp.explapp_pdf_studio'" <<< "$manifest"
+          for lang in ara eng; do
+            test "$(unzip -p "$apk" "assets/tessdata/$lang.traineddata" | wc -c)" -gt 0
+          done
+          sha256sum "$apk"
       - uses: actions/upload-artifact@v4
         with:
           name: ExplApp-Flutter-Native-APK
