@@ -31,9 +31,18 @@ jobs:
           java-version: '17'
       - name: Generate native Android project
         run: flutter create --platforms android --org com.explapp --project-name explapp_pdf_studio .
+      - name: Reopen synthetic native Word and Excel exports
+        run: |
+          gradle_version="$(bash android/gradlew --version | sed -n 's/^Gradle //p')"
+          test -n "$gradle_version"
+          gradle_lib="$(find "${GRADLE_USER_HOME:-$HOME/.gradle}/wrapper/dists" -type d -path "*/gradle-$gradle_version/lib" -print -quit)"
+          test -n "$gradle_lib"
+          python3 -m venv "$RUNNER_TEMP/pdf-native-test"
+          "$RUNNER_TEMP/pdf-native-test/bin/python" -m pip install -r native_output_test/requirements.txt
+          PYTHON="$RUNNER_TEMP/pdf-native-test/bin/python" bash native_output_test/run.sh "$gradle_lib"
       - name: Configure PDFBox for Android
         run: |
-          cp android_native/MainActivity.kt android/app/src/main/kotlin/com/explapp/explapp_pdf_studio/MainActivity.kt
+          cp android_native/*.kt android/app/src/main/kotlin/com/explapp/explapp_pdf_studio/
           printf '\n// Native offline PDF engine\ndependencies {\n    implementation("com.tom-roush:pdfbox-android:2.0.27.0")\n    implementation("com.github.adaptech-cz.Tesseract4Android:tesseract4android:4.9.0")\n}\n' >> android/app/build.gradle.kts
       - name: Configure JitPack OCR dependency
         run: |
