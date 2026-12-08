@@ -307,6 +307,7 @@ class _StudioHomeState extends State<StudioHome> {
       ),
       body: SafeArea(
         child: ListView(
+          key: const ValueKey('studio-scroll'),
           controller: scrollController,
           padding: const EdgeInsets.all(16),
           children: [
