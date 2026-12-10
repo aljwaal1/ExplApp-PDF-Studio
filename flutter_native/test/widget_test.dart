@@ -80,6 +80,13 @@ void main() {
       await _reveal(tester, tool);
       await tester.tap(tool);
       await tester.pumpAndSettle();
+      final range = find.byKey(const ValueKey('ocr-pages'));
+      await _reveal(tester, range);
+      final field = tester.widget<TextField>(range);
+      expect(field.controller!.text, isEmpty);
+      expect(field.textDirection, TextDirection.ltr);
+      await tester.enterText(range, '٢-۴');
+      expect(field.controller!.text, '٢-۴');
       final selector = find.byKey(const ValueKey('ocr-language'));
       await _reveal(tester, selector);
       expect(tester.widget<DropdownButton<String>>(selector).value, 'ara+eng');

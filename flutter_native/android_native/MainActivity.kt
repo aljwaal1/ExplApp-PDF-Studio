@@ -34,6 +34,7 @@ import com.tom_roush.pdfbox.pdmodel.PDPageContentStream.AppendMode
 class MainActivity : FlutterActivity() {
     private var pendingSave: io.flutter.plugin.common.MethodChannel.Result? = null
     private var pendingSource: File? = null
+    private var copyingSave = false
     private val saveRequestCode = 64081
 
     @Deprecated("Android activity callback")
@@ -49,14 +50,18 @@ class MainActivity : FlutterActivity() {
             callback.success(null)
             return
         }
+        copyingSave = true
         Thread {
             try {
-                contentResolver.openOutputStream(uri)?.use { output ->
-                    FileInputStream(source).use { it.copyTo(output) }
+                val expected = source.length()
+                require(source.isFile && expected > 0L) { "ملف النتيجة غير موجود أو فارغ" }
+                contentResolver.openOutputStream(uri, "wt")?.use { output ->
+                    val copied = FileInputStream(source).use { it.copyTo(output) }
+                    check(copied == expected) { "لم يُنسخ الملف بالكامل" }
                 } ?: error("تعذر فتح مسار الحفظ")
-                runOnUiThread { callback.success(uri.toString()) }
+                runOnUiThread { copyingSave = false; callback.success(uri.toString()) }
             } catch (e: Exception) {
-                runOnUiThread { callback.error("SAVE_ERROR", e.message ?: "خطأ أثناء الحفظ", null) }
+                runOnUiThread { copyingSave = false; callback.error("SAVE_ERROR", e.message ?: "خطأ أثناء الحفظ", null) }
             }
         }.start()
     }
@@ -93,20 +98,12 @@ class MainActivity : FlutterActivity() {
                     return@setMethodCallHandler
                 }
                 if (call.method == "saveAs") {
-                    if (pendingSave != null) { result.error("BUSY", "يوجد طلب حفظ مفتوح", null); return@setMethodCallHandler }
+                    if (pendingSave != null || copyingSave) { result.error("BUSY", "يوجد طلب حفظ مفتوح", null); return@setMethodCallHandler }
                     val source = File(call.argument<String>("source") ?: "")
                     if (!source.isFile) { result.error("INVALID_SOURCE", "ملف النتيجة غير موجود", null); return@setMethodCallHandler }
                     val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
-                        type = when(source.extension.lowercase()) {
-                            "pdf" -> "application/pdf"
-                            "txt" -> "text/plain"
-                            "csv" -> "text/csv"
-                            "html" -> "text/html"
-                            "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                            "zip" -> "application/zip"
-                            else -> "application/octet-stream"
-                        }
+                        type = outputMimeType(source.name)
                         putExtra(Intent.EXTRA_TITLE, source.name)
                     }
                     pendingSave = result
@@ -308,6 +305,7 @@ class MainActivity : FlutterActivity() {
                             "ocr" -> {
                                 val profile = OcrProfile.fromArgument(call.argument<Any>("ocrLanguage"))
                                 PDDocument.load(File(inputs[0])).use { source ->
+                                    val selectedPages = OcrPageRange.parse(call.argument<String>("ocrPages").orEmpty(), source.numberOfPages)
                                     val tessRoot = File(filesDir, "ocr-models")
                                     installOcrModels(File(tessRoot, "tessdata"), profile) { language ->
                                         assets.open("tessdata/$language.traineddata")
@@ -317,17 +315,18 @@ class MainActivity : FlutterActivity() {
                                         require(tess.init(tessRoot.absolutePath, profile.tesseractLanguage)) {
                                             "تعذر بدء محرك OCR باللغة المختارة. تأكد من سلامة نسخة التطبيق."
                                         }
-                                        val renderer = PDFRenderer(source)
-                                        val pageTexts = mutableListOf<String>()
-                                        for (i in 0 until source.numberOfPages) {
-                                            val bitmap = renderer.renderImageWithDPI(i, 180f)
+                                        val renderer = PDFRenderer(source).apply { isSubsamplingAllowed = true }
+                                        writeOcrResult(target, selectedPages) { page ->
+                                            val index = page - 1
+                                            val box = source.getPage(index).cropBox
+                                            val bitmap = renderer.renderImageWithDPI(index, ocrDpi(box.width, box.height))
                                             try {
                                                 tess.setImage(bitmap)
-                                                pageTexts.add("===== صفحة ${i + 1} =====\n" + (tess.getUTF8Text() ?: ""))
-                                                tess.clear()
-                                            } finally { bitmap.recycle() }
+                                                tess.getUTF8Text().orEmpty()
+                                            } finally {
+                                                try { tess.clear() } finally { bitmap.recycle() }
+                                            }
                                         }
-                                        target.writeText(pageTexts.joinToString("\n\n"), StandardCharsets.UTF_8)
                                     } finally { tess.recycle() }
                                 }
                             }
