@@ -15,17 +15,17 @@ class PdfStudioApp extends StatelessWidget {
   const PdfStudioApp({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'ExplApp PDF Studio',
-    debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff2859d8)),
-      useMaterial3: true,
-    ),
-    home: const Directionality(
-      textDirection: TextDirection.rtl,
-      child: StudioHome(),
-    ),
-  );
+        title: 'ExplApp PDF Studio',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff2859d8)),
+          useMaterial3: true,
+        ),
+        home: const Directionality(
+          textDirection: TextDirection.rtl,
+          child: StudioHome(),
+        ),
+      );
 }
 
 class StudioHome extends StatefulWidget {
@@ -103,11 +103,9 @@ class _StudioHomeState extends State<StudioHome> {
     try {
       final picked = await FilePicker.platform.pickFiles(
         type: FileType.custom,
-        allowedExtensions: mode == 'imagespdf'
-            ? ['png', 'jpg', 'jpeg']
-            : ['pdf'],
-        allowMultiple:
-            mode == 'merge' ||
+        allowedExtensions:
+            mode == 'imagespdf' ? ['png', 'jpg', 'jpeg'] : ['pdf'],
+        allowMultiple: mode == 'merge' ||
             mode == 'imagespdf' ||
             mode == 'compare' ||
             mode == 'batch' ||
@@ -115,13 +113,12 @@ class _StudioHomeState extends State<StudioHome> {
         withData: false,
       );
       if (!mounted || picked == null) return;
-      final paths = picked.files
-          .map((f) => f.path)
-          .whereType<String>()
-          .toList();
+      final paths =
+          picked.files.map((f) => f.path).whereType<String>().toList();
       if (paths.length != picked.files.length || paths.isEmpty) {
         setState(
-          () => error = 'تعذر الوصول إلى الملفات المختارة. جرّب اختيارها من ذاكرة الهاتف.',
+          () => error =
+              'تعذر الوصول إلى الملفات المختارة. جرّب اختيارها من ذاكرة الهاتف.',
         );
         return;
       }
@@ -170,7 +167,7 @@ class _StudioHomeState extends State<StudioHome> {
       busy = true;
       saving = true;
     });
-    String? message;
+    String message;
     try {
       final saved = await channel.invokeMethod<String>('saveAs', {
         'source': source,
@@ -190,7 +187,7 @@ class _StudioHomeState extends State<StudioHome> {
         });
       }
     }
-    if (mounted && message != null) {
+    if (mounted) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(message)));
@@ -201,9 +198,8 @@ class _StudioHomeState extends State<StudioHome> {
     if (busy) return;
     if (files.isEmpty) {
       setState(
-        () => error = mode == 'imagespdf'
-            ? 'اختر الصور أولًا'
-            : 'اختر ملف PDF أولًا',
+        () => error =
+            mode == 'imagespdf' ? 'اختر الصور أولًا' : 'اختر ملف PDF أولًا',
       );
       return;
     }
@@ -223,8 +219,7 @@ class _StudioHomeState extends State<StudioHome> {
     });
     try {
       final folder = await getApplicationDocumentsDirectory();
-      final extension =
-          <String, String>{
+      final extension = <String, String>{
             'text': 'txt',
             'search': 'txt',
             'render': 'zip',
@@ -265,7 +260,8 @@ class _StudioHomeState extends State<StudioHome> {
     } catch (_) {
       if (mounted)
         setState(
-          () => error = 'تعذر إنشاء النتيجة. تحقّق من الملف والمساحة المتوفرة وحاول مرة أخرى.',
+          () => error =
+              'تعذر إنشاء النتيجة. تحقّق من الملف والمساحة المتوفرة وحاول مرة أخرى.',
         );
     } finally {
       if (mounted) setState(() => busy = false);
@@ -421,7 +417,9 @@ class _StudioHomeState extends State<StudioHome> {
                       const SizedBox(height: 4),
                       Text(
                         selected.$2,
-                        style: Theme.of(context).textTheme.titleLarge
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleLarge
                             ?.copyWith(color: colors.onPrimaryContainer),
                       ),
                       TextButton(
@@ -453,11 +451,11 @@ class _StudioHomeState extends State<StudioHome> {
                   mode == 'imagespdf'
                       ? 'اختيار الصور'
                       : mode == 'merge' ||
-                            mode == 'compare' ||
-                            mode == 'batch' ||
-                            mode == 'batchmerge'
-                      ? 'اختيار ملفات PDF'
-                      : 'اختيار ملف PDF',
+                              mode == 'compare' ||
+                              mode == 'batch' ||
+                              mode == 'batchmerge'
+                          ? 'اختيار ملفات PDF'
+                          : 'اختيار ملف PDF',
                 ),
               ),
               if (files.isNotEmpty && mode != 'imagespdf')
@@ -521,8 +519,8 @@ class _StudioHomeState extends State<StudioHome> {
                     labelText: mode == 'delete'
                         ? 'الصفحات المراد حذفها'
                         : mode == 'reorder'
-                        ? 'الترتيب الجديد لكل الصفحات'
-                        : 'الصفحات المراد استخراجها',
+                            ? 'الترتيب الجديد لكل الصفحات'
+                            : 'الصفحات المراد استخراجها',
                     helperText: mode == 'reorder'
                         ? 'مثال لملف من 4 صفحات: 3,1,4,2'
                         : 'مثال: 1-3,5',
@@ -663,9 +661,8 @@ class _StudioHomeState extends State<StudioHome> {
                           spacing: 8,
                           children: [
                             TextButton.icon(
-                              onPressed: busy
-                                  ? null
-                                  : () => OpenFilex.open(result!),
+                              onPressed:
+                                  busy ? null : () => OpenFilex.open(result!),
                               icon: const Icon(Icons.open_in_new),
                               label: const Text('فتح'),
                             ),
