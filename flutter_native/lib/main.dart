@@ -15,17 +15,17 @@ class PdfStudioApp extends StatelessWidget {
   const PdfStudioApp({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'ExplApp PDF Studio',
-    debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff2859d8)),
-      useMaterial3: true,
-    ),
-    home: const Directionality(
-      textDirection: TextDirection.rtl,
-      child: StudioHome(),
-    ),
-  );
+        title: 'ExplApp PDF Studio',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff2859d8)),
+          useMaterial3: true,
+        ),
+        home: const Directionality(
+          textDirection: TextDirection.rtl,
+          child: StudioHome(),
+        ),
+      );
 }
 
 class StudioHome extends StatefulWidget {
@@ -39,6 +39,7 @@ class _StudioHomeState extends State<StudioHome> {
   String mode = 'merge';
   String ocrLanguage = 'ara+eng';
   bool busy = false;
+  bool saving = false;
   bool showTools = true;
   String toolSearch = '';
   final toolSearchController = TextEditingController();
@@ -49,6 +50,7 @@ class _StudioHomeState extends State<StudioHome> {
   int previewPage = 1;
   int previewTotal = 0;
   final pages = TextEditingController(text: '1');
+  final ocrPages = TextEditingController();
   final rotation = TextEditingController(text: '90');
   final query = TextEditingController();
 
@@ -57,6 +59,7 @@ class _StudioHomeState extends State<StudioHome> {
     toolSearchController.dispose();
     scrollController.dispose();
     pages.dispose();
+    ocrPages.dispose();
     rotation.dispose();
     query.dispose();
     super.dispose();
@@ -74,6 +77,7 @@ class _StudioHomeState extends State<StudioHome> {
     setState(() {
       if (mode != selected) {
         mode = selected;
+        ocrPages.clear();
         files.clear();
         result = null;
         error = null;
@@ -99,11 +103,9 @@ class _StudioHomeState extends State<StudioHome> {
     try {
       final picked = await FilePicker.platform.pickFiles(
         type: FileType.custom,
-        allowedExtensions: mode == 'imagespdf'
-            ? ['png', 'jpg', 'jpeg']
-            : ['pdf'],
-        allowMultiple:
-            mode == 'merge' ||
+        allowedExtensions:
+            mode == 'imagespdf' ? ['png', 'jpg', 'jpeg'] : ['pdf'],
+        allowMultiple: mode == 'merge' ||
             mode == 'imagespdf' ||
             mode == 'compare' ||
             mode == 'batch' ||
@@ -111,17 +113,17 @@ class _StudioHomeState extends State<StudioHome> {
         withData: false,
       );
       if (!mounted || picked == null) return;
-      final paths = picked.files
-          .map((f) => f.path)
-          .whereType<String>()
-          .toList();
+      final paths =
+          picked.files.map((f) => f.path).whereType<String>().toList();
       if (paths.length != picked.files.length || paths.isEmpty) {
         setState(
-          () => error = 'تعذر الوصول إلى الملفات المختارة. جرّب اختيارها من ذاكرة الهاتف.',
+          () => error =
+              'تعذر الوصول إلى الملفات المختارة. جرّب اختيارها من ذاكرة الهاتف.',
         );
         return;
       }
       setState(() {
+        if (files.isNotEmpty) ocrPages.clear();
         files
           ..clear()
           ..addAll(paths);
@@ -159,23 +161,36 @@ class _StudioHomeState extends State<StudioHome> {
   }
 
   Future<void> saveAs() async {
-    if (result == null) return;
+    final source = result;
+    if (busy || source == null) return;
+    setState(() {
+      busy = true;
+      saving = true;
+    });
+    String message;
     try {
       final saved = await channel.invokeMethod<String>('saveAs', {
-        'source': result,
+        'source': source,
       });
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            saved == null ? 'لم يتم الحفظ' : 'تم الحفظ في الموقع الذي اخترته',
-          ),
-        ),
-      );
+      message = saved == null
+          ? 'لم يتم الحفظ. النتيجة ما زالت متاحة.'
+          : 'تم الحفظ في الموقع الذي اخترته';
     } on PlatformException catch (e) {
-      if (!mounted) return;
+      message = e.message ?? 'تعذر حفظ الملف';
+    } catch (_) {
+      message = 'تعذر فتح نافذة الحفظ. النتيجة ما زالت متاحة.';
+    } finally {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          saving = false;
+        });
+      }
+    }
+    if (mounted) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message ?? 'تعذر حفظ الملف')));
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
@@ -183,9 +198,8 @@ class _StudioHomeState extends State<StudioHome> {
     if (busy) return;
     if (files.isEmpty) {
       setState(
-        () => error = mode == 'imagespdf'
-            ? 'اختر الصور أولًا'
-            : 'اختر ملف PDF أولًا',
+        () => error =
+            mode == 'imagespdf' ? 'اختر الصور أولًا' : 'اختر ملف PDF أولًا',
       );
       return;
     }
@@ -197,6 +211,7 @@ class _StudioHomeState extends State<StudioHome> {
       setState(() => error = 'اختر ملفين على الأقل للدمج.');
       return;
     }
+    FocusScope.of(context).unfocus();
     setState(() {
       busy = true;
       result = null;
@@ -204,8 +219,7 @@ class _StudioHomeState extends State<StudioHome> {
     });
     try {
       final folder = await getApplicationDocumentsDirectory();
-      final extension =
-          <String, String>{
+      final extension = <String, String>{
             'text': 'txt',
             'search': 'txt',
             'render': 'zip',
@@ -232,16 +246,22 @@ class _StudioHomeState extends State<StudioHome> {
         'pages': pages.text,
         'degrees': int.tryParse(rotation.text) ?? 90,
         'query': query.text,
-        if (mode == 'ocr') 'ocrLanguage': ocrLanguage,
+        if (mode == 'ocr') ...{
+          'ocrLanguage': ocrLanguage,
+          'ocrPages': ocrPages.text,
+        },
       });
-      if (!await File(path).exists()) throw Exception('لم ينتج الملف المتوقع');
+      if (await File(path).length() == 0) {
+        throw StateError('empty output');
+      }
       if (mounted) setState(() => result = path);
     } on PlatformException catch (e) {
       if (mounted) setState(() => error = e.message ?? 'تعذر تنفيذ العملية');
     } catch (_) {
       if (mounted)
         setState(
-          () => error = 'تعذر إنشاء النتيجة. تحقّق من الملف والمساحة المتوفرة وحاول مرة أخرى.',
+          () => error =
+              'تعذر إنشاء النتيجة. تحقّق من الملف والمساحة المتوفرة وحاول مرة أخرى.',
         );
     } finally {
       if (mounted) setState(() => busy = false);
@@ -397,7 +417,9 @@ class _StudioHomeState extends State<StudioHome> {
                       const SizedBox(height: 4),
                       Text(
                         selected.$2,
-                        style: Theme.of(context).textTheme.titleLarge
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleLarge
                             ?.copyWith(color: colors.onPrimaryContainer),
                       ),
                       TextButton(
@@ -429,11 +451,11 @@ class _StudioHomeState extends State<StudioHome> {
                   mode == 'imagespdf'
                       ? 'اختيار الصور'
                       : mode == 'merge' ||
-                            mode == 'compare' ||
-                            mode == 'batch' ||
-                            mode == 'batchmerge'
-                      ? 'اختيار ملفات PDF'
-                      : 'اختيار ملف PDF',
+                              mode == 'compare' ||
+                              mode == 'batch' ||
+                              mode == 'batchmerge'
+                          ? 'اختيار ملفات PDF'
+                          : 'اختيار ملف PDF',
                 ),
               ),
               if (files.isNotEmpty && mode != 'imagespdf')
@@ -497,8 +519,8 @@ class _StudioHomeState extends State<StudioHome> {
                     labelText: mode == 'delete'
                         ? 'الصفحات المراد حذفها'
                         : mode == 'reorder'
-                        ? 'الترتيب الجديد لكل الصفحات'
-                        : 'الصفحات المراد استخراجها',
+                            ? 'الترتيب الجديد لكل الصفحات'
+                            : 'الصفحات المراد استخراجها',
                     helperText: mode == 'reorder'
                         ? 'مثال لملف من 4 صفحات: 3,1,4,2'
                         : 'مثال: 1-3,5',
@@ -516,6 +538,26 @@ class _StudioHomeState extends State<StudioHome> {
                   ),
                 ),
               if (mode == 'ocr') ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: TextField(
+                    key: const ValueKey('ocr-pages'),
+                    controller: ocrPages,
+                    enabled: !busy,
+                    textDirection: TextDirection.ltr,
+                    textAlign: TextAlign.left,
+                    keyboardType: TextInputType.text,
+                    decoration: const InputDecoration(
+                      labelText: 'صفحات التعرف الضوئي (اختياري)',
+                      hintText: '3-8',
+                      hintTextDirection: TextDirection.ltr,
+                    ),
+                  ),
+                ),
+                const Text(
+                  'اترك الحقل فارغًا لفحص كل الصفحات، أو اكتب رقم صفحة واحدة أو نطاقًا مثل 3-8.',
+                ),
+                const SizedBox(height: 12),
                 const Text('لغة التعرف الضوئي'),
                 DropdownButton<String>(
                   key: const ValueKey('ocr-language'),
@@ -581,7 +623,9 @@ class _StudioHomeState extends State<StudioHome> {
                 key: const ValueKey('execute-tool'),
                 onPressed: busy ? null : execute,
                 icon: const Icon(Icons.play_arrow),
-                label: Text(busy ? 'جار المعالجة...' : 'تنفيذ العملية'),
+                label: Text(
+                  busy && !saving ? 'جار المعالجة...' : 'تنفيذ العملية',
+                ),
               ),
               if (busy) const LinearProgressIndicator(),
               if (error != null)
@@ -617,18 +661,20 @@ class _StudioHomeState extends State<StudioHome> {
                           spacing: 8,
                           children: [
                             TextButton.icon(
-                              onPressed: () => OpenFilex.open(result!),
+                              onPressed:
+                                  busy ? null : () => OpenFilex.open(result!),
                               icon: const Icon(Icons.open_in_new),
                               label: const Text('فتح'),
                             ),
                             TextButton.icon(
-                              onPressed: saveAs,
+                              onPressed: busy ? null : saveAs,
                               icon: const Icon(Icons.save_alt),
-                              label: const Text('حفظ باسم'),
+                              label: Text(saving ? 'جار الحفظ...' : 'حفظ باسم'),
                             ),
                             TextButton.icon(
-                              onPressed: () =>
-                                  Share.shareXFiles([XFile(result!)]),
+                              onPressed: busy
+                                  ? null
+                                  : () => Share.shareXFiles([XFile(result!)]),
                               icon: const Icon(Icons.share),
                               label: const Text('حفظ / مشاركة'),
                             ),
