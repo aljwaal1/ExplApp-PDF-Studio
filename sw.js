@@ -1,4 +1,4 @@
-const CACHE='explapp-pdf-studio-v46';
+const CACHE='explapp-pdf-studio-v47';
 const MODULE_SCRIPTS=[
  './core/pdf-studio-utils.js',
  './modules/pdf-excel-core.js',

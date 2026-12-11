@@ -4,7 +4,7 @@ let active=false;
 let imageFiles=[];
 
 const $=selector=>document.querySelector(selector);
-const isImage=file=>file&&(/^image\//.test(file.type)||/\.(png|jpe?g|webp)$/i.test(file.name));
+const isImage=file=>file&&(/^image\//.test(file.type)||/\.(png|jpe?g|webp|heic|heif)$/i.test(file.name));
 const safeName=value=>String(value||'images').replace(/[\\/:*?"<>|]/g,'_');
 
 function addStyles(){
@@ -66,7 +66,7 @@ function addFiles(files){
 async function imageInfo(file){
  const url=URL.createObjectURL(file);
  try{
-  const image=await new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error(`تعذر قراءة الصورة: ${file.name}`));img.src=url});
+  const image=await new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error(`تعذر قراءة الصورة: ${file.name}. جرّب حفظها بصيغة JPG أو PNG ثم أعد اختيارها.`));img.src=url});
   return {width:image.naturalWidth,height:image.naturalHeight,image};
  }finally{URL.revokeObjectURL(url)}
 }
@@ -108,20 +108,38 @@ async function buildPdf(){
  if(typeof prog==='function'){prog(100,'تم إنشاء PDF');setTimeout(()=>typeof hideProg==='function'&&hideProg(),900)}
 }
 
-function activate(button){
- active=true;imageFiles=[];document.querySelectorAll('.tool').forEach(item=>item.classList.toggle('active',item===button));
- const input=$('#files');input.value='';input.accept='image/png,image/jpeg,image/webp';input.multiple=true;
- $('#dropTitle').textContent='اختر صورة أو عدة صور';$('#dropHint').textContent='JPG أو PNG أو WebP — ويمكن ترتيبها قبل التحويل';$('#options').innerHTML=optionsHtml();$('#results').innerHTML='';$('#preview').style.display='none';updateState();
+function setSourceMode(images){
+ for(const [id,pressed] of [['#photoSourceMode',images],['#pdfSourceMode',!images]]) $(id)?.setAttribute('aria-pressed',String(pressed));
+ if($('#pdfPicker'))$('#pdfPicker').hidden=images;
+ if($('#imagePicker'))$('#imagePicker').hidden=!images;
 }
 
-function deactivate(){if(!active)return;active=false;imageFiles=[];revokePreviews();const input=$('#files');if(input){input.accept='application/pdf';input.value=''} }
+function activate(button){
+ if(active)return;
+ active=true;imageFiles=[];document.querySelectorAll('.tool').forEach(item=>item.classList.toggle('active',item===button));
+ setSourceMode(true);
+ $('#dropTitle').textContent='اختر صورة أو عدة صور';$('#dropHint').textContent='من مكتبة الصور، أو من «الملفات» إذا عرضها الآيفون';
+ $('#options').innerHTML=optionsHtml();$('#results').innerHTML='';$('#preview').style.display='none';updateState();
+}
+
+function deactivate(){
+ if(!active)return;
+ active=false;imageFiles=[];revokePreviews();
+ if($('#imageFiles'))$('#imageFiles').value='';
+ setSourceMode(false);
+}
 
 function init(){
- addStyles();const tools=$('.tools');if(!tools||tools.querySelector('[data-image-pdf-entry]'))return;
+ addStyles();const tools=$('.tools');if(!tools||!$('#imageFiles')||tools.querySelector('[data-image-pdf-entry]'))return;
  const button=document.createElement('button');button.type='button';button.className='tool';button.dataset.imagePdfEntry='true';button.innerHTML='<b>🖼️ صور إلى PDF</b><span>ترتيب عدة صور وتحويلها</span>';button.onclick=event=>{event.stopImmediatePropagation();activate(button)};
  const imagesButton=tools.querySelector('[data-tool="images"]');tools.insertBefore(button,imagesButton||null);
  tools.addEventListener('click',event=>{const selected=event.target.closest('.tool');if(selected&&selected!==button&&!selected.dataset.imagePdfEntry)deactivate()},true);
- const input=$('#files');input.addEventListener('change',event=>{if(!active)return;event.stopImmediatePropagation();event.preventDefault();addFiles(event.target.files);event.target.value=''},true);
+ $('#photoSourceMode')?.addEventListener('click',()=>button.click());
+ $('#pdfSourceMode')?.addEventListener('click',()=>{if(active)tools.querySelector('[data-tool="split"]')?.click()});
+ $('#imageFiles').addEventListener('change',event=>{
+  if(!active||!event.target.files?.length)return;
+  addFiles(event.target.files);event.target.value='';
+ });
  const drop=$('#drop');drop.addEventListener('drop',event=>{if(!active)return;event.preventDefault();event.stopImmediatePropagation();drop.classList.remove('drag');addFiles(event.dataTransfer.files)},true);
  $('#run').addEventListener('click',async event=>{if(!active)return;event.preventDefault();event.stopImmediatePropagation();const run=$('#run');try{run.disabled=true;await buildPdf()}catch(error){alert(error.message||'تعذر إنشاء PDF')}finally{run.disabled=!imageFiles.length}},true);
  $('#reset').addEventListener('click',event=>{if(!active)return;event.stopImmediatePropagation();imageFiles=[];revokePreviews();$('#options').innerHTML=optionsHtml();updateState()},true);
