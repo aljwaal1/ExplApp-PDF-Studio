@@ -92,6 +92,7 @@ function hideProgress(){
 }
 
 function download(data,name,type){
+  if(window.ExplAppQueueExport?.(data,name,type))return;
   const blob=data instanceof Blob?data:new Blob([data],{type});
   const url=URL.createObjectURL(blob);
   const anchor=document.createElement('a');

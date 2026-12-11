@@ -13,8 +13,9 @@ function ensureStyles(){
     #files.ios-file-input{
       display:block!important;position:absolute!important;width:1px!important;height:1px!important;
       opacity:.001!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;clip-path:inset(50%)!important;
-      pointer-events:none!important;left:-9999px!important;top:auto!important;
+      pointer-events:none!important;inset:0 auto auto 0!important;
     }
+    #drop{position:relative}
     .ios-file-actions{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:10px}
     .ios-file-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:10px 15px;border-radius:11px;background:var(--b);color:#fff;border:0;font-weight:800;-webkit-appearance:none;appearance:none;touch-action:manipulation}
     .ios-file-note{margin-top:7px;font-size:11px;color:var(--m);text-align:center;line-height:1.6}

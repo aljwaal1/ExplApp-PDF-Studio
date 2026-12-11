@@ -44,44 +44,18 @@ function ensureStyles(){
   document.head.appendChild(style);
 }
 
-function ensureButton(){
-  ensureStyles();
-  let wrap=$('#appInstallCta');
-  if(wrap)return wrap;
-  const hero=document.querySelector('.hero');
-  if(!hero)return null;
-  wrap=document.createElement('div');
-  wrap.id='appInstallCta';
-  wrap.className='app-install-cta';
-  wrap.innerHTML=`<button type="button" id="appInstallMain" class="app-install-btn"><span>⬇️</span><span>تحميل / تثبيت التطبيق</span></button><span class="app-install-hint" id="appInstallHint">يعمل كتطبيق مستقل ويمكن إضافته إلى الشاشة الرئيسية.</span>`;
-  hero.appendChild(wrap);
-  $('#appInstallMain')?.addEventListener('click',handleInstallClick);
-  return wrap;
-}
-
 function updateButton(){
-  ensureButton();
-  const button=$('#appInstallMain');
-  const hint=$('#appInstallHint');
+  const button=$('#install');
   if(!button)return;
-  if(isStandalone()){
-    button.disabled=true;
-    button.innerHTML='<span>✅</span><span>التطبيق مثبت</span>';
-    if(hint)hint.textContent='أنت تستخدم ExplApp PDF Studio كتطبيق مستقل.';
-    return;
-  }
-  button.disabled=false;
-  button.innerHTML='<span>⬇️</span><span>تحميل / تثبيت التطبيق</span>';
-  if(hint){
-    if(isIOS())hint.textContent='على iPhone وiPad: التثبيت يتم من Safari عبر «إضافة إلى الشاشة الرئيسية».';
-    else if(deferredPrompt)hint.textContent='اضغط الزر لتثبيت التطبيق مباشرة على جهازك.';
-    else hint.textContent='اضغط لرؤية طريقة التثبيت المناسبة لجهازك.';
-  }
+  const native=window.Capacitor?.isNativePlatform?.()===true;
+  button.hidden=isStandalone()||native;
 }
-
 function closeModal(){
-  $('#appInstallModal')?.remove();
+  const modal=$('#appInstallModal');
+  if(!modal)return;
+  modal.remove();
   document.body.style.overflow='';
+  $('#install')?.focus();
 }
 
 function showInstructions(){
@@ -114,16 +88,17 @@ function showInstructions(){
   document.body.appendChild(modal);
   document.body.style.overflow='hidden';
   $('#appInstallClose')?.addEventListener('click',closeModal);
+  $('#appInstallClose')?.focus();
   modal.addEventListener('click',event=>{if(event.target===modal)closeModal()});
 }
 
 async function handleInstallClick(){
-  if(isStandalone())return;
+  if(isStandalone()||window.Capacitor?.isNativePlatform?.()===true)return;
   if(deferredPrompt){
     try{
       deferredPrompt.prompt();
       const choice=await deferredPrompt.userChoice;
-      if(choice?.outcome==='accepted')deferredPrompt=null;
+      deferredPrompt=null;
       updateButton();
       return;
     }catch{}
@@ -132,7 +107,8 @@ async function handleInstallClick(){
 }
 
 function init(){
-  ensureButton();
+  ensureStyles();
+  $('#install')?.addEventListener('click',handleInstallClick);
   updateButton();
   window.addEventListener('beforeinstallprompt',event=>{
     event.preventDefault();

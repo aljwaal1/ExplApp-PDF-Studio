@@ -42,8 +42,8 @@ function ensureStyles(){
     @media(max-width:620px){
       .tools-toolbar{display:block}.tools-count{display:inline-block;margin-top:8px}.tools-search-wrap{min-width:0}
       #tools.tools{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-      #tools .tool{min-height:88px;padding:12px 11px;border-radius:15px}
-      #tools .tool b{font-size:12px;padding-left:32px}.tools-search-wrap input{font-size:14px}
+      #tools .tool{min-height:62px;padding:8px 9px;border-radius:15px}
+      #tools .tool b{font-size:13px;padding-left:0;margin-bottom:3px} #tools .tool[data-group]:after{display:none}.tools-search-wrap input{font-size:16px}
     }
   `;
   document.head.appendChild(style);
@@ -55,7 +55,7 @@ function ensureToolbar(){
   const toolbar=document.createElement('div');
   toolbar.id='toolsToolbar';
   toolbar.className='tools-toolbar';
-  toolbar.innerHTML=`<div class="tools-search-wrap"><input id="toolsSearch" type="search" placeholder="ابحث عن أداة: تقسيم، OCR، Word، Chapter…" autocomplete="off"></div><div class="tools-count" id="toolsCount"></div>`;
+  toolbar.innerHTML=`<div class="tools-search-wrap"><input id="toolsSearch" type="search" aria-label="ابحث عن أداة PDF" placeholder="ابحث عن أداة: تقسيم، OCR، Word، Chapter…" autocomplete="off"></div><div class="tools-count" id="toolsCount"></div>`;
   tools.insertAdjacentElement('beforebegin',toolbar);
   const empty=document.createElement('div');
   empty.id='toolsEmptySearch';
@@ -88,8 +88,16 @@ function bindSearch(){
   const input=$('#toolsSearch');
   if(!input||input.dataset.bound)return;
   input.dataset.bound='1';
+  const tools=$('#tools'), toggle=$('#toolsToggle');
+  toggle?.addEventListener('click',()=>{
+    const expanded=tools.classList.toggle('tools-expanded');
+    toggle.setAttribute('aria-expanded',String(expanded));
+    toggle.textContent=expanded?'أدوات أقل':'كل الأدوات';
+  });
   input.addEventListener('input',()=>{
     const q=normalize(input.value);
+    tools.classList.toggle('tools-filtered',Boolean(q));
+    if(toggle)toggle.hidden=Boolean(q);
     document.querySelectorAll('#tools .tool[data-tool]').forEach(button=>{
       const hay=normalize(`${button.textContent} ${button.dataset.tool} ${button.dataset.group}`);
       button.classList.toggle('tool-hidden',Boolean(q)&&!hay.includes(q));

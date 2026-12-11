@@ -1,4 +1,4 @@
-const CACHE='explapp-pdf-studio-v41';
+const CACHE='explapp-pdf-studio-v42';
 const MODULE_SCRIPTS=[
  './core/pdf-studio-utils.js',
  './modules/pdf-excel-core.js',
@@ -74,34 +74,32 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
 })()));
 
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
- await Promise.all((await caches.keys()).filter(key=>key!==CACHE).map(key=>caches.delete(key)));
- const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+ const ownCaches=(await caches.keys()).filter(key=>key.startsWith('explapp-pdf-studio-')&&key!==CACHE);
+ await Promise.all(ownCaches.map(key=>caches.delete(key)));
+ // Do not navigate client windows: an active tool can hold a chosen file or export.
  await self.clients.claim();
- await Promise.all(windows.map(async client=>{
-  try{
-   const url=new URL(client.url);
-   if(url.searchParams.get('pwa')===CACHE)return;
-   url.searchParams.set('pwa',CACHE);
-   await client.navigate(url.href);
-  }catch{}
- }));
 })()));
 
 self.addEventListener('fetch',event=>{
  if(event.request.method!=='GET')return;
+ const url=new URL(event.request.url),scope=new URL(self.registration.scope);
+ const local=url.origin===scope.origin&&url.href.startsWith(scope.href);
+ if(!local&&!CRITICAL_VENDOR.includes(url.href))return;
  if(event.request.mode==='navigate'){
-  event.respondWith(fetch(event.request).then(async response=>{
-   const html=patchHtml(await response.text());
-   return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8'}});
-  }).catch(async()=>{
-   const cached=await caches.match('./index.html');
-   if(!cached)return Response.error();
-   return new Response(patchHtml(await cached.text()),{headers:{'Content-Type':'text/html; charset=utf-8'}});
-  }));
+  const isEntry=(url.pathname===scope.pathname||url.pathname===scope.pathname+'index.html');
+  if(!isEntry)return;
+  event.respondWith((async()=>{
+   const cache=await caches.open(CACHE),response=await cache.match('./index.html');
+   if(!response)return fetch(event.request);
+   return new Response(patchHtml(await response.text()),{headers:{'Content-Type':'text/html; charset=utf-8'}});
+  })());
   return;
  }
- event.respondWith(caches.match(event.request).then(cached=>cached||fetch(event.request).then(response=>{
-  if(response&&response.ok){const copy=response.clone();caches.open(CACHE).then(cache=>cache.put(event.request,copy))}
+ event.respondWith((async()=>{
+  const cache=await caches.open(CACHE),cached=await cache.match(event.request);
+  if(cached)return cached;
+  const response=await fetch(event.request);
+  if(response.ok)try{await cache.put(event.request,response.clone())}catch{}
   return response;
- })));
+ })());
 });
