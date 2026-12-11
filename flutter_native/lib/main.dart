@@ -515,6 +515,7 @@ class _StudioHomeState extends State<StudioHome> {
               if (mode == 'split' || mode == 'delete' || mode == 'reorder')
                 TextField(
                   controller: pages,
+                  textDirection: TextDirection.ltr,
                   decoration: InputDecoration(
                     labelText: mode == 'delete'
                         ? 'الصفحات المراد حذفها'
@@ -522,8 +523,9 @@ class _StudioHomeState extends State<StudioHome> {
                             ? 'الترتيب الجديد لكل الصفحات'
                             : 'الصفحات المراد استخراجها',
                     helperText: mode == 'reorder'
-                        ? 'مثال لملف من 4 صفحات: 3,1,4,2'
-                        : 'مثال: 1-3,5',
+                        ? 'مثال: 3,1,4,2. استخدم كل صفحة مرة واحدة.'
+                        : 'مثال: 1-3,5. النطاق 5-3 يبدأ من 5.',
+                    helperMaxLines: 2,
                   ),
                   keyboardType: TextInputType.text,
                 ),

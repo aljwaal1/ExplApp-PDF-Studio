@@ -1,0 +1,31 @@
+package com.explapp.explapp_pdf_studio
+
+private val pageToken = Regex("""([0-9]+)(?:\s*[-–—]\s*([0-9]+))?""")
+
+/** One-based user notation; zero-based output in precisely the order entered. */
+internal fun parseOrderedPages(text: String, total: Int, requireAll: Boolean = false): List<Int> {
+    require(total > 0) { "ملف PDF لا يحتوي على صفحات" }
+    require(text.isNotBlank()) { "اختر صفحة واحدة على الأقل" }
+    val normalized = text.map { character ->
+        when (character) {
+            in '٠'..'٩' -> '0' + (character - '٠')
+            in '۰'..'۹' -> '0' + (character - '۰')
+            '،' -> ','
+            else -> character
+        }
+    }.joinToString("")
+    val selected = linkedSetOf<Int>()
+    for (segment in normalized.split(',')) {
+        val token = pageToken.matchEntire(segment.trim())
+            ?: throw IllegalArgumentException("أدخل صفحات أو نطاقات مفصولة بفاصلة، مثل 1-3,5")
+        val first = token.groupValues[1].toIntOrNull() ?: 0
+        val last = token.groups[2]?.value?.let { it.toIntOrNull() ?: 0 } ?: first
+        require(first in 1..total && last in 1..total) { "اختر أرقام صفحات بين 1 و$total" }
+        val range = if (first <= last) first..last else first downTo last
+        for (page in range) {
+            require(selected.add(page - 1)) { "رقم الصفحة $page مكرر. أدخل كل صفحة مرة واحدة." }
+        }
+    }
+    require(!requireAll || selected.size == total) { "يجب تحديد جميع الصفحات مرة واحدة دون تكرار" }
+    return selected.toList()
+}
