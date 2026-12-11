@@ -6,10 +6,21 @@ const DB_NAME='explapp-pdf-studio-local';
 const DB_VERSION=1;
 const STORE='session';
 const FILE_KEY='last-pdf';
+const MAX_SESSION_FILE_BYTES=30*1024*1024;
 const META_KEY='explappPdfStudio:lastSession:v1';
 let restoring=false;
 let restoredFile=null;
 let saveTimer=null;
+let revision=0;
+let fileTouched=false;
+let dbWrites=Promise.resolve();
+const native=window.Capacitor?.isNativePlatform?.()===true;
+
+function queueWrite(write){
+  const task=dbWrites.then(write);
+  dbWrites=task.catch(()=>{});
+  return task;
+}
 
 const TOOL_NAMES={
   split:'تقسيم واستخراج',merge:'دمج PDF',organize:'ترتيب وتدوير',search:'البحث',txt:'تحويل إلى TXT',
@@ -30,38 +41,31 @@ function openDb(){
   });
 }
 
-async function dbPut(record){
+async function dbMutate(fn,message){
   const db=await openDb();
-  await new Promise((resolve,reject)=>{
-    const tx=db.transaction(STORE,'readwrite');
-    tx.objectStore(STORE).put(record);
-    tx.oncomplete=()=>resolve();
-    tx.onerror=()=>reject(tx.error||Error('تعذر الحفظ'));
-  });
-  db.close();
+  try{
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(STORE,'readwrite');
+      tx.oncomplete=()=>resolve();
+      tx.onerror=tx.onabort=()=>reject(tx.error||Error(message));
+      fn(tx.objectStore(STORE));
+    });
+  }finally{db.close()}
 }
+
+const dbPut=record=>dbMutate(store=>store.put(record),'تعذر الحفظ');
+const dbDelete=id=>dbMutate(store=>store.delete(id),'تعذر الحذف');
 
 async function dbGet(id){
   const db=await openDb();
-  const value=await new Promise((resolve,reject)=>{
-    const tx=db.transaction(STORE,'readonly');
-    const request=tx.objectStore(STORE).get(id);
-    request.onsuccess=()=>resolve(request.result||null);
-    request.onerror=()=>reject(request.error||Error('تعذر الاستعادة'));
-  });
-  db.close();
-  return value;
-}
-
-async function dbDelete(id){
-  const db=await openDb();
-  await new Promise((resolve,reject)=>{
-    const tx=db.transaction(STORE,'readwrite');
-    tx.objectStore(STORE).delete(id);
-    tx.oncomplete=()=>resolve();
-    tx.onerror=()=>reject(tx.error||Error('تعذر الحذف'));
-  });
-  db.close();
+  try{
+    return await new Promise((resolve,reject)=>{
+      const tx=db.transaction(STORE,'readonly');
+      const request=tx.objectStore(STORE).get(id);
+      request.onsuccess=()=>resolve(request.result||null);
+      tx.onerror=tx.onabort=request.onerror=()=>reject(tx.error||request.error||Error('تعذر الاستعادة'));
+    });
+  }finally{db.close()}
 }
 
 function readMeta(){
@@ -102,7 +106,7 @@ function operationDescription(tool,options){
 
 function formatTime(timestamp){
   if(!timestamp)return '';
-  try{return new Intl.DateTimeFormat('ar',{dateStyle:'short',timeStyle:'short'}).format(new Date(timestamp))}catch{return new Date(timestamp).toLocaleString()}
+  try{return new Intl.DateTimeFormat('ar-u-nu-latn',{dateStyle:'short',timeStyle:'short'}).format(new Date(timestamp))}catch{return new Date(timestamp).toLocaleString()}
 }
 
 function ensureStyles(){
@@ -136,35 +140,48 @@ function escapeHtml(value){
   return String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 }
 
-function renderSessionBar(extra=''){
+function renderSessionBar(extra='',warning=false){
   const bar=ensureSessionBar();
   if(!bar)return;
   const meta=readMeta();
   const fileName=meta.fileName||'لا يوجد ملف محفوظ بعد';
   const operation=meta.lastOperation?.description||'لا توجد عملية محفوظة بعد';
   const when=meta.lastOperation?.at?` — ${formatTime(meta.lastOperation.at)}`:'';
-  bar.innerHTML=`<div class="session-memory-text"><b>آخر ملف:</b> ${escapeHtml(fileName)}<br><b>آخر عملية:</b> ${escapeHtml(operation)}${escapeHtml(when)} ${extra?`<span class="session-memory-ok">${escapeHtml(extra)}</span>`:''}</div><div class="session-memory-actions"><button type="button" id="restoreLastPdf">فتح آخر ملف</button><button type="button" id="clearLastSession" class="danger">مسح المحفوظ</button></div>`;
+  bar.innerHTML=`<div class="session-memory-text"><b>آخر ملف:</b> ${escapeHtml(fileName)}<br><b>آخر عملية:</b> ${escapeHtml(operation)}${escapeHtml(when)} ${extra?`<span role="status" class="session-memory-${warning?'warn':'ok'}">${escapeHtml(extra)}</span>`:''}</div><div class="session-memory-actions"><button type="button" id="restoreLastPdf">فتح آخر ملف</button><button type="button" id="clearLastSession" class="danger">مسح المحفوظ</button></div>`;
   $('#restoreLastPdf')?.addEventListener('click',()=>restoreLastFile({force:true}));
   $('#clearLastSession')?.addEventListener('click',clearSavedSession);
 }
 
 async function saveFile(file){
+  fileTouched=true;
+  const stamp=++revision;
   if(!file||!/\.pdf$/i.test(file.name))return;
-  restoredFile=file;
   try{
-    await dbPut({id:FILE_KEY,blob:file,name:file.name,type:file.type||'application/pdf',lastModified:file.lastModified||Date.now(),size:file.size,savedAt:Date.now()});
+    if(!native){
+      // Check the PDF header and cap browser memory before materializing a local copy.
+      const prefix=new Uint8Array(await file.slice(0,1024).arrayBuffer());
+      const header=String.fromCharCode(...prefix);
+      if(stamp!==revision)return;
+      if(!header.includes('%PDF-')){renderSessionBar('لم يُحفظ الملف: لا تبدو صيغته PDF.',true);return}
+      if(file.size>MAX_SESSION_FILE_BYTES){
+        restoredFile=file;
+        renderSessionBar('لم تُحفظ نسخة للاستئناف لأن حجم الملف يتجاوز 30 MB.',true);
+        return;
+      }
+    }
+    restoredFile=file;
+    const record={id:FILE_KEY,name:file.name,type:file.type||'application/pdf',lastModified:file.lastModified||Date.now(),size:file.size,savedAt:Date.now()};
+    if(native)record.blob=file;
+    else record.data=await file.arrayBuffer();
+    await queueWrite(()=>stamp===revision?dbPut(record):null);
+    if(stamp!==revision)return;
     writeMeta({fileName:file.name,fileSize:file.size,fileSaved:true,fileSaveError:null});
     renderSessionBar('تم حفظ الملف محليًا');
   }catch(error){
-    writeMeta({fileName:file.name,fileSize:file.size,fileSaved:false,fileSaveError:String(error?.message||error)});
-    const bar=ensureSessionBar();
-    if(bar){
-      const text=bar.querySelector('.session-memory-text');
-      if(text)text.insertAdjacentHTML('beforeend','<br><span class="session-memory-warn">تعذر حفظ الملف نفسه بسبب مساحة التخزين، لكن تم حفظ آخر عملية.</span>');
-    }
+    if(stamp!==revision)return;
+    renderSessionBar('تعذر حفظ نسخة من هذا الملف محليًا؛ يُحفظ إعداد الأداة فقط.',true);
   }
 }
-
 function assignFileToInput(file){
   const input=$('#files');
   if(!input||!file)return false;
@@ -184,17 +201,21 @@ function assignFileToInput(file){
 }
 
 async function restoreLastFile({force=false}={}){
-  if(restoring)return;
+  if(restoring||(!force&&fileTouched))return;
+  const stamp=revision;
   restoring=true;
   try{
+    await dbWrites;
     const record=await dbGet(FILE_KEY);
-    if(!record?.blob){if(force)renderSessionBar('لا يوجد ملف محفوظ');return}
-    const file=new File([record.blob],record.name,{type:record.type||'application/pdf',lastModified:record.lastModified||Date.now()});
+    if(stamp!==revision)return;
+    const data=record?.data||record?.blob;
+    if(!data){if(force)renderSessionBar('لا يوجد ملف محفوظ');return}
+    const file=new File([data],record.name,{type:record.type||'application/pdf',lastModified:record.lastModified||Date.now()});
     restoredFile=file;
     const ok=assignFileToInput(file);
     if(ok)renderSessionBar('تمت استعادة آخر ملف');
     else if(force)renderSessionBar('تعذر فتح الملف تلقائيًا على هذا المتصفح');
-  }catch{if(force)renderSessionBar('تعذر استعادة الملف')}
+  }catch{if(force&&stamp===revision)renderSessionBar('تعذر استعادة الملف',true)}
   finally{restoring=false}
 }
 
@@ -219,27 +240,30 @@ function applySavedToolAndOptions(){
   setTimeout(apply,260);
 }
 
+function flushUiState(){
+  clearTimeout(saveTimer);saveTimer=null;
+  writeMeta({activeTool:activeTool(),options:optionSnapshot()});
+}
 function saveUiState(){
-  clearTimeout(saveTimer);
-  saveTimer=setTimeout(()=>{
-    writeMeta({activeTool:activeTool(),options:optionSnapshot()});
-  },180);
+  clearTimeout(saveTimer);saveTimer=setTimeout(flushUiState,180);
 }
 
 function rememberOperation(){
   const tool=activeTool();
   const options=optionSnapshot();
-  const file=[...($('#files')?.files||[])][0]||restoredFile;
   writeMeta({
     activeTool:tool,options,
-    fileName:file?.name||readMeta().fileName||'',
     lastOperation:{tool,toolName:TOOL_NAMES[tool]||tool,description:operationDescription(tool,options),options,at:Date.now()}
   });
 }
 
 async function clearSavedSession(){
-  try{await dbDelete(FILE_KEY)}catch{}
-  try{localStorage.removeItem(META_KEY)}catch{}
+  const stamp=++revision;fileTouched=true;
+  clearTimeout(saveTimer);saveTimer=null;
+  try{await queueWrite(()=>dbDelete(FILE_KEY))}
+  catch{if(stamp===revision)renderSessionBar('تعذر مسح الملف المحفوظ. حاول مجددًا.',true);return}
+  if(stamp!==revision)return;
+  try{localStorage.removeItem(META_KEY)}catch{renderSessionBar('تم حذف الملف، لكن تعذر مسح الإعدادات المحلية.',true);return}
   restoredFile=null;
   renderSessionBar('تم مسح الملف وآخر عملية');
 }
@@ -249,11 +273,13 @@ function init(){
   renderSessionBar();
   const files=$('#files');
   files?.addEventListener('change',event=>{
-    if(restoring)return;
+    if(restoring&&!event.isTrusted)return;
+    fileTouched=true;
     const file=[...(event.target.files||[])].find(item=>/\.pdf$/i.test(item.name));
     if(file)saveFile(file);
   });
   $('#drop')?.addEventListener('drop',event=>{
+    fileTouched=true;
     const file=[...(event.dataTransfer?.files||[])].find(item=>/\.pdf$/i.test(item.name));
     if(file)saveFile(file);
   });
@@ -264,6 +290,11 @@ function init(){
   },true);
   document.addEventListener('input',event=>{if(event.target.closest('#options'))saveUiState()},true);
   document.addEventListener('change',event=>{if(event.target.closest('#options'))saveUiState()},true);
+  if(!native){
+    const flushPending=()=>{if(saveTimer!==null)flushUiState()};
+    window.addEventListener('pagehide',flushPending);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)flushPending()});
+  }
   applySavedToolAndOptions();
   setTimeout(()=>restoreLastFile({force:false}),320);
 }
