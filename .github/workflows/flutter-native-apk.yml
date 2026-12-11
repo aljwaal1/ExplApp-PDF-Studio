@@ -31,6 +31,19 @@ jobs:
           java-version: '17'
       - name: Generate native Android project
         run: flutter create --platforms android --org com.explapp --project-name explapp_pdf_studio .
+      - name: Isolate PDF integrity review APK
+        if: github.head_ref == 'review/android-pdf-integrity-dec11' || github.ref_name == 'review/android-pdf-integrity-dec11'
+        run: |
+          before=com.explapp.explapp_pdf_studio
+          after=$before.integrityreview
+          config=android/app/build.gradle.kts
+          manifest=android/app/src/main/AndroidManifest.xml
+          grep -F "applicationId = \"$before\"" "$config"
+          sed -i "s/applicationId = \"$before\"/applicationId = \"$after\"/" "$config"
+          grep -F "applicationId = \"$after\"" "$config"
+          sed -i 's/android:label="explapp_pdf_studio"/android:label="PDF Studio - Integrity Review"/' "$manifest"
+          grep -F 'android:label="PDF Studio - Integrity Review"' "$manifest"
+          echo "EXPECTED_APK_PACKAGE=$after" >> "$GITHUB_ENV"
       - name: Verify native Office exports and OCR model selection
         run: |
           gradle_version="$(bash android/gradlew --version | sed -n 's/^Gradle //p')"
@@ -78,7 +91,8 @@ jobs:
           unzip -tq "$apk"
           "$build_tools/apksigner" verify --print-certs "$apk"
           manifest="$("$build_tools/aapt" dump badging "$apk")"
-          grep -F "package: name='com.explapp.explapp_pdf_studio'" <<< "$manifest"
+          package="${EXPECTED_APK_PACKAGE:-com.explapp.explapp_pdf_studio}"
+          grep -F "package: name='$package'" <<< "$manifest"
           for lang in ara eng; do
             test "$(unzip -p "$apk" "assets/tessdata/$lang.traineddata" | wc -c)" -gt 0
           done
