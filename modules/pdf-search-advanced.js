@@ -57,7 +57,7 @@ async function searchFiles(files,matcher){
   const docs=[];
   for(const file of files){
     const data=await file.arrayBuffer();
-    const pdf=await pdfjsLib.getDocument({data}).promise;
+    const pdf=await pdfjsLib.getDocument({isEvalSupported:false,data}).promise;
     docs.push({file,data,pdf});totalPages+=pdf.numPages;
   }
   for(const entry of docs){
@@ -90,7 +90,7 @@ async function previewResult(result){
   overlay.onclick=event=>{if(event.target===overlay)overlay.remove()};
   document.body.appendChild(overlay);
   const data=await result.file.arrayBuffer();
-  const pdf=await pdfjsLib.getDocument({data}).promise;
+  const pdf=await pdfjsLib.getDocument({isEvalSupported:false,data}).promise;
   const page=await pdf.getPage(result.page);
   const viewport=page.getViewport({scale:1.45});
   const canvas=overlay.querySelector('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);

@@ -24,7 +24,7 @@ function optionsFor(tool){
 }
 
 async function loadPdf(file){
-  return pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+  return pdfjsLib.getDocument({isEvalSupported:false,data:await file.arrayBuffer()}).promise;
 }
 
 async function extractPageText(pdf,pageNo){
@@ -90,7 +90,7 @@ async function chapterBytes(sourceBytes,from,to){
 }
 
 async function runBook(){
-  const file=files()[0];if(!file)throw Error('اختر ملف PDF');const sourceBytes=await file.arrayBuffer();const pdf=await pdfjsLib.getDocument({data:sourceBytes.slice(0)}).promise;
+  const file=files()[0];if(!file)throw Error('اختر ملف PDF');const sourceBytes=await file.arrayBuffer();const pdf=await pdfjsLib.getDocument({isEvalSupported:false,data:sourceBytes.slice(0)}).promise;
   const headings=await detectHeadings(pdf);hideProgress();const results=$('#results');results.innerHTML='';
   if(!headings.length){results.innerHTML='<div class="result">لم يتم اكتشاف عناوين واضحة. عدّل كلمات العناوين أو الحساسية.</div>';return}
   const chapters=headings.map((heading,index)=>({...heading,end:(headings[index+1]?.page||pdf.numPages+1)-1})).filter(chapter=>chapter.end>=chapter.page);
@@ -143,7 +143,7 @@ async function pageBlankScore(page){
 }
 
 async function runBlank(){
-  const file=files()[0];if(!file)throw Error('اختر ملف PDF');const bytes=await file.arrayBuffer();const pdf=await pdfjsLib.getDocument({data:bytes.slice(0)}).promise;
+  const file=files()[0];if(!file)throw Error('اختر ملف PDF');const bytes=await file.arrayBuffer();const pdf=await pdfjsLib.getDocument({isEvalSupported:false,data:bytes.slice(0)}).promise;
   const maxChars=Math.max(0,Number(U().normalizeDigits($('#blankChars')?.value||8))||8);const maxInk=Number($('#blankInk')?.value||.006);
   const candidates=[];const results=$('#results');results.innerHTML='';
   for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){

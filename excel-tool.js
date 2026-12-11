@@ -56,7 +56,7 @@ async function extractExcelRecords(){
   const file=document.querySelector('#files')?.files?.[0];
   if(!file)throw Error('اختر ملف PDF');
   const data=await file.arrayBuffer();
-  const pdf=await pdfjsLib.getDocument({data}).promise;
+  const pdf=await pdfjsLib.getDocument({isEvalSupported:false,data}).promise;
   let mode=document.querySelector('#excelSource')?.value||'auto';
   if(mode==='auto')mode=await detectMode(pdf);
   const extracted=mode==='image'?await core.extractOcrRows(pdf,'ara+eng'):await core.extractTextRows(pdf);

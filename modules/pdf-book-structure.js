@@ -376,7 +376,7 @@ async function runBook(){
   const file=[...($('#files')?.files||[])][0];
   if(!file)throw Error('اختر ملف PDF');
   const sourceBytes=await file.arrayBuffer();
-  const pdf=await pdfjsLib.getDocument({data:sourceBytes.slice(0)}).promise;
+  const pdf=await pdfjsLib.getDocument({isEvalSupported:false,data:sourceBytes.slice(0)}).promise;
   const detected=await detectStructure(pdf);
   U().hideProgress();
   const results=$('#results');

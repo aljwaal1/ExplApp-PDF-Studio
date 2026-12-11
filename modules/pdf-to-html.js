@@ -97,7 +97,7 @@ async function convert(){
   const file=document.querySelector('#files')?.files?.[0];
   if(!file)throw Error('اختر ملف PDF');
   const data=await file.arrayBuffer();
-  const pdf=await pdfjsLib.getDocument({data}).promise;
+  const pdf=await pdfjsLib.getDocument({isEvalSupported:false,data}).promise;
   const pages=await extractPages(pdf);
   const title=document.querySelector('#htmlTitle')?.value.trim()||safeName(file.name);
   const pageNumbers=document.querySelector('#htmlPageNumbers')?.value!=='no';

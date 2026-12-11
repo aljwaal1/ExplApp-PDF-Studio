@@ -163,7 +163,7 @@ async function pageHasText(page){
 
 async function extractTables(file){
   const data=await file.arrayBuffer();
-  const pdf=await pdfjsLib.getDocument({data}).promise;
+  const pdf=await pdfjsLib.getDocument({isEvalSupported:false,data}).promise;
   const pages=U().parsePages($('#tablePagesAdvanced')?.value||'',pdf.numPages);
   const source=$('#tableSource')?.value||'auto';
   const tables=[];

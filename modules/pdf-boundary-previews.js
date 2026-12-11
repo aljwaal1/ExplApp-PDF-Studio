@@ -43,7 +43,7 @@ async function getPdf(){
   cachedSignature=sig;
   loadPromise=(async()=>{
     const bytes=await file.arrayBuffer();
-    const doc=await pdfjsLib.getDocument({data:bytes.slice(0)}).promise;
+    const doc=await pdfjsLib.getDocument({isEvalSupported:false,data:bytes.slice(0)}).promise;
     cachedPdf=doc;
     return doc;
   })();

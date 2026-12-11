@@ -146,7 +146,7 @@ async function runMarkdown(){
   const pageHeadings=$('#mdPageHeadings')?.value!=='no';
   const frontMatter=$('#mdFrontMatter')?.value==='yes';
   const data=await file.arrayBuffer();
-  const pdf=await pdfjsLib.getDocument({data}).promise;
+  const pdf=await pdfjsLib.getDocument({isEvalSupported:false,data}).promise;
   const pages=await extractPages(pdf,{pageHeadings});
   const base=safeName(file.name);
   if(mode==='pages'){

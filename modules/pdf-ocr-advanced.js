@@ -124,7 +124,7 @@ async function runOcr(){
   const contrast=Number($('#ocrContrast')?.value)||20;
   const rotation=Number($('#ocrRotation')?.value)||0;
   const data=await file.arrayBuffer();
-  const pdf=await pdfjsLib.getDocument({data}).promise;
+  const pdf=await pdfjsLib.getDocument({isEvalSupported:false,data}).promise;
   const pageNumbers=parsePages($('#ocrPagesAdvanced')?.value,pdf.numPages);
   const worker=await Tesseract.createWorker(language,1,{
     logger:message=>{

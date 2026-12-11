@@ -51,7 +51,7 @@ async function buildDocx(){
   const file=$('#files')?.files?.[0];
   if(!file)throw Error('اختر ملف PDF');
   const data=await file.arrayBuffer();
-  const pdf=await pdfjsLib.getDocument({data}).promise;
+  const pdf=await pdfjsLib.getDocument({isEvalSupported:false,data}).promise;
   const pageIndexes=U().parsePages($('#wordPages')?.value||'',pdf.numPages);
   const showPageLabels=$('#wordPageLabels')?.value!=='no';
   const body=[];

@@ -241,7 +241,7 @@ function render(sections,file,sourceBytes,totalPages){
 async function runEnhancedChapter(){
   ensureChapterOptions();
   const file=window.ExplAppSession?.getActiveFile?.()||[...($('#files')?.files||[])][0];if(!file)throw Error('اختر ملف PDF');
-  const sourceBytes=await file.arrayBuffer();const pdf=await pdfjsLib.getDocument({data:sourceBytes.slice(0)}).promise;
+  const sourceBytes=await file.arrayBuffer();const pdf=await pdfjsLib.getDocument({isEvalSupported:false,data:sourceBytes.slice(0)}).promise;
   let chapters=dedupe(await scanEmbedded(pdf));
   if(chapters.length<2)chapters=dedupe([...chapters,...await scanWithOcr(pdf)]);
   U().hideProgress();
