@@ -23,26 +23,31 @@ function normalizeDigits(value){
 }
 
 function parsePages(value,total,{unique=true}={}){
-  const source=normalizeDigits(value).trim();
+  if(!Number.isSafeInteger(total)||total<1)throw Error('اختر ملف PDF صالحًا أولًا.');
+  const raw=String(value??'');
+  if(raw.length>12000)throw Error('تحديد الصفحات طويل جدًا. اختصره باستخدام نطاقات.');
+  const source=normalizeDigits(raw).replace(/[–—−]/g,'-').trim();
   if(!source)return Array.from({length:total},(_,index)=>index);
-  const pages=[];
+  const ranges=[];let work=0;
   for(const token of source.split(',')){
-    const part=token.trim();
-    if(!part)continue;
-    if(part.includes('-')){
-      const [from,to]=part.split('-').map(Number);
-      if(!Number.isInteger(from)||!Number.isInteger(to))throw Error('صيغة الصفحات غير صحيحة');
-      const step=from<=to?1:-1;
-      for(let page=from;step>0?page<=to:page>=to;page+=step){
-        if(page>=1&&page<=total)pages.push(page-1);
-      }
-    }else{
-      const page=Number(part);
-      if(Number.isInteger(page)&&page>=1&&page<=total)pages.push(page-1);
+    const m=/^(\d{1,16})(?:\s*-\s*(\d{1,16}))?$/.exec(token.trim());
+    if(!m)throw Error('صيغة الصفحات غير صحيحة. مثال: 1-3، 6.');
+    const from=Number(m[1]),to=Number(m[2]??m[1]);
+    if(![from,to].every(p=>Number.isSafeInteger(p)&&p>=1&&p<=total))throw Error('رقم الصفحة يجب أن يكون من 1 إلى '+total+'.');
+    work+=Math.abs(to-from)+1;
+    if(work>Math.max(20000,total))throw Error('تحديد الصفحات يتضمن تكرارًا كبيرًا. اختصر التحديد ثم حاول مجددًا.');
+    ranges.push([from,to]);
+  }
+  const pages=[],seen=unique?new Set():null;
+  for(const [from,to] of ranges){
+    const step=from<=to?1:-1;
+    for(let page=from;;page+=step){
+      const i=page-1;
+      if(!seen||!seen.has(i)){pages.push(i);seen?.add(i)}
+      if(page===to)break;
     }
   }
-  if(!pages.length)throw Error('لا توجد صفحات صالحة');
-  return unique?[...new Set(pages)]:pages;
+  return pages;
 }
 
 function arabicDominant(value){

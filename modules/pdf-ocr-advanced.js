@@ -39,28 +39,7 @@ function normalizeDigits(value){
 }
 
 function parsePages(value,total){
-  const input=normalizeDigits(value).trim();
-  if(!input)return Array.from({length:total},(_,index)=>index+1);
-  const pages=[];
-  for(const part of input.split(',')){
-    const token=part.trim();
-    if(!token)continue;
-    if(token.includes('-')){
-      const [fromRaw,toRaw]=token.split('-');
-      const from=Number(fromRaw),to=Number(toRaw);
-      if(!Number.isInteger(from)||!Number.isInteger(to))throw Error('صيغة الصفحات غير صحيحة');
-      const step=from<=to?1:-1;
-      for(let page=from;step>0?page<=to:page>=to;page+=step){
-        if(page>=1&&page<=total)pages.push(page);
-      }
-    }else{
-      const page=Number(token);
-      if(Number.isInteger(page)&&page>=1&&page<=total)pages.push(page);
-    }
-  }
-  const unique=[...new Set(pages)];
-  if(!unique.length)throw Error('لا توجد صفحات صالحة');
-  return unique;
+  return window.PDFStudioUtils.parsePages(value,total).map(index=>index+1);
 }
 
 function applyPreprocessing(canvas,mode,contrastValue){
