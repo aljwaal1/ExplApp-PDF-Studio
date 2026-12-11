@@ -28,7 +28,19 @@ main{padding-inline:max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-
   .panel [role=status]{scroll-margin-top:65px}
 }
 @media(min-width:621px){#toolsToggle{display:none}}
-</style></head><body><header><div class="brand">ExplApp PDF Studio<small>استوديو PDF عربي متكامل</small></div><div class="header-actions"><button id="install" class="install" type="button" hidden>تثبيت</button><span id="net" class="status" role="status">متصل</span></div></header><main><section class="hero"><h1>كل أدوات PDF في مكان واحد</h1><p>اختر أداة لمعالجة ملفات PDF على جهازك.</p><a id="workspaceLink" href="#workspace">إلى مساحة العمل</a></section><section class="tools" id="tools" aria-label="أدوات PDF"></section><button id="toolsToggle" type="button" aria-controls="tools" aria-expanded="false">كل الأدوات</button><section class="panel" id="workspace" aria-label="مساحة عمل PDF"><label class="drop" id="drop"><strong id="dropTitle">اختر ملف PDF</strong><small id="dropHint">أو اسحب الملف هنا</small><input id="files" type="file" accept="application/pdf"></label><div id="info" class="info" role="status"></div><div id="options"></div><div id="pageSelectionHint" class="selection-hint" role="status" hidden></div><div class="row"><button id="run" class="primary" disabled>تنفيذ</button><button id="reset" class="danger">ملف جديد</button></div><div id="progress" class="progress"><div class="bar"><i id="bar"></i></div><div id="msg" class="msg" role="status" aria-live="polite"></div></div><div id="results" class="results" aria-label="النتائج والتنزيلات"></div><div id="preview" class="preview"><canvas id="canvas"></canvas></div></section></main>
+
+.export-tray[hidden]{display:none}
+.export-tray{margin-block:12px;padding:12px;border:1px solid var(--line,#bfccd9);border-radius:14px}
+.export-tray h2{font-size:16px;margin:0 0 5px}
+.export-tray p{font-size:13px;margin:3px 0 7px;line-height:1.55}
+.export-item{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;border-block-start:1px solid var(--line,#bfccd9);padding:8px 0}
+.export-item b{overflow-wrap:anywhere;unicode-bidi:plaintext}
+.export-actions{display:flex;flex-wrap:wrap;gap:6px}
+.export-actions a,.export-actions button{min-height:44px;display:inline-flex;align-items:center;padding:6px 10px;border-radius:10px;font:inherit;font-weight:700}
+.export-actions a{background:#173fa9;color:#fff;text-decoration:underline}
+.export-actions button{background:transparent;color:inherit;border:1px solid currentColor}
+.export-actions :focus-visible{outline:2px solid currentColor;outline-offset:3px}
+</style></head><body><header><div class="brand">ExplApp PDF Studio<small>استوديو PDF عربي متكامل</small></div><div class="header-actions"><button id="install" class="install" type="button" hidden>تثبيت</button><span id="net" class="status" role="status">متصل</span></div></header><main><section class="hero"><h1>كل أدوات PDF في مكان واحد</h1><p>اختر أداة لمعالجة ملفات PDF على جهازك.</p><a id="workspaceLink" href="#workspace">إلى مساحة العمل</a></section><section class="tools" id="tools" aria-label="أدوات PDF"></section><button id="toolsToggle" type="button" aria-controls="tools" aria-expanded="false">كل الأدوات</button><section class="panel" id="workspace" aria-label="مساحة عمل PDF"><label class="drop" id="drop"><strong id="dropTitle">اختر ملف PDF</strong><small id="dropHint">أو اسحب الملف هنا</small><input id="files" type="file" accept="application/pdf"></label><div id="info" class="info" role="status"></div><div id="options"></div><div id="pageSelectionHint" class="selection-hint" role="status" hidden></div><div class="row"><button id="run" class="primary" disabled>تنفيذ</button><button id="reset" class="danger">ملف جديد</button></div><div id="progress" class="progress"><div class="bar"><i id="bar"></i></div><div id="msg" class="msg" role="status" aria-live="polite"></div></div><section id="exportTray" class="export-tray" aria-labelledby="exportTitle" hidden><h2 id="exportTitle">ملفات جاهزة <span id="exportCount"></span></h2><p>لم تُحفظ في «الملفات» بعد. تبقى هنا حتى إغلاق هذه الصفحة أو إعادة تحميلها. ملفك الأصلي لا يتغيّر.</p><div id="exportList"></div></section><p id="exportStatus" role="status"></p><div id="results" class="results" aria-label="نتائج الأدوات"></div><div id="preview" class="preview"><canvas id="canvas"></canvas></div></section></main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script><script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script><script>
 'use strict';if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const $=s=>document.querySelector(s),TOOLS=[['split','✂️ تقسيم واستخراج','متصلة أو منفصلة'],['merge','🧩 دمج PDF','عدة ملفات'],['organize','🗂️ ترتيب وتدوير','حذف وإعادة ترتيب'],['search','🔍 البحث','مع معاينة الصفحة'],['txt','📄 إلى TXT','نص قابل للتعديل'],['md','📝 إلى Markdown','MD جاهز'],['word','📘 إلى Word','ملف Word متوافق'],['images','🖼️ إلى صور','PNG داخل ZIP'],['ocr','🔤 OCR','عربي وإنجليزي'],['tables','📊 استخراج الجداول','Excel أو CSV'],['book','📚 أدوات الكتب','العناوين والفصول'],['batch','⚙️ معالجة جماعية','عدة ملفات'],['blank','🧹 حذف الفارغ','فحص النص والصورة'],['compare','🆚 مقارنة ملفين','مقارنة نصية']];
@@ -73,23 +85,60 @@ RUN.addEventListener('click',event=>{
   event.preventDefault();event.stopImmediatePropagation();$('#options').querySelector(selectablePageInputs)?.focus();
 },true);
 RUN.onclick=async()=>{try{RUN.disabled=true;OUT.innerHTML='';$('#preview').style.display='none';prog(2,'بدء العملية…');if(tool==='split')await doSplit();else if(tool==='merge')await doMerge();else if(tool==='organize')await doOrganize();else if(tool==='search')await doSearch();else if(['txt','md','word'].includes(tool))await doConvert(tool);else if(tool==='images')await doImages();else if(tool==='ocr')await doOcr();else if(tool==='tables')await doTables();else if(tool==='book')await doBook();else if(tool==='batch')await doBatch();else if(tool==='blank')await doBlank();else if(tool==='compare')await doCompare();prog(100,'اكتملت العملية');setTimeout(hideProg,1200)}catch(e){console.error(e);alert(e.message||'حدث خطأ');hideProg()}finally{RUN.disabled=false}};
-function netStatus(){$('#net').textContent=navigator.onLine?'متصل':'دون إنترنت'}addEventListener('online',netStatus);addEventListener('offline',netStatus);netStatus();const exportUrls=new Map();
-let exportCleanup=null;
+function netStatus(){$('#net').textContent=navigator.onLine?'متصل':'دون إنترنت'}addEventListener('online',netStatus);addEventListener('offline',netStatus);netStatus();const exportEntries=[];
+const exportBytesLimit=128*1024*1024;
+function refreshExportTray(message){
+  $('#exportTray').hidden=!exportEntries.length;
+  $('#exportCount').textContent=exportEntries.length?'('+exportEntries.length+'/3)':'';
+  $('#exportStatus').textContent=message;
+}
+function exportSize(bytes){
+  if(bytes<1024)return bytes+' B';
+  return bytes<1024*1024?(bytes/1024).toFixed(1)+' KB':(bytes/(1024*1024)).toFixed(1)+' MB';
+}
 window.ExplAppQueueExport=(data,name,type)=>{
   if(window.Capacitor?.isNativePlatform?.()===true)return false;
-  if(!window.ExplAppIOSCompat?.isIOS()&&!window.ExplAppIOSCompat?.isStandalone())return false;
-  const url=URL.createObjectURL(data instanceof Blob?data:new Blob([data],{type}));
-  const item=document.createElement('div');
-  item.className='result';
-  const link=document.createElement('a');
-  link.href=url;link.download=name;link.textContent='تنزيل '+name;
-  item.append(link);OUT.append(item);exportUrls.set(item,url);
-  if(!exportCleanup){
-    exportCleanup=new MutationObserver(()=>{
-      for(const [item,url] of exportUrls)if(!OUT.contains(item)){URL.revokeObjectURL(url);exportUrls.delete(item)}
-    });
-    exportCleanup.observe(OUT,{childList:true});
+  if(!window.ExplAppIOSCompat?.isIOS()&&!window.ExplAppIOSCompat?.isStandalone?.())return false;
+  if(data==null)throw Error('الملف الناتج فارغ. لم تتم إضافة تنزيل.');
+  const blob=data instanceof Blob?data:new Blob([data],{type});
+  if(!blob.size)throw Error('الملف الناتج فارغ. لم تتم إضافة تنزيل.');
+  if(exportEntries.length>=3)throw Error('الدرج يحتوي 3 ملفات. نزّل أحدها وأزله قبل إنشاء ملف آخر.');
+  if(exportEntries.length&&blob.size+exportEntries.reduce((total,x)=>total+x.size,0)>exportBytesLimit)
+    throw Error('النتيجة تتجاوز سعة درج الملفات. أزل نتائج قديمة أو صدّر أجزاء أصغر.');
+  const url=URL.createObjectURL(blob);
+  const item=document.createElement('div'),detail=document.createElement('div');
+  const label=document.createElement('b'),size=document.createElement('div'),actions=document.createElement('div');
+  const link=document.createElement('a'),remove=document.createElement('button');
+  item.className='export-item';actions.className='export-actions';label.textContent=name;label.dir='auto';size.textContent=exportSize(blob.size);size.dir='ltr';
+  detail.append(label,size);
+  link.href=url;link.download=name;link.textContent='تنزيل';link.setAttribute('aria-label','تنزيل '+name);
+  link.onclick=()=>refreshExportTray('طُلب التنزيل. تحقّق من «الملفات» أو قائمة تنزيلات المتصفح.');
+  const entry={size:blob.size};
+  remove.type='button';remove.textContent='إزالة';remove.setAttribute('aria-label','إزالة '+name+' من الدرج');
+  remove.onclick=()=>{
+    const index=exportEntries.indexOf(entry);
+    if(index<0)return;
+    exportEntries.splice(index,1);item.remove();URL.revokeObjectURL(url);
+    refreshExportTray('أزيل '+name+' من الدرج. لم تُحذف أي نسخة نزّلتها.');
+    ($('#exportList').querySelector?.('a')||RUN)?.focus?.();
+  };
+  actions.append(link,remove);
+  if(typeof navigator.share==='function'&&typeof navigator.canShare==='function'){
+    try{
+      const shareData={files:[new File([blob],name,{type:blob.type})]};
+      if(navigator.canShare(shareData)){
+        const share=document.createElement('button');
+        share.type='button';share.textContent='مشاركة';share.setAttribute('aria-label','مشاركة '+name);
+        share.onclick=async()=>{
+          try{await navigator.share(shareData);refreshExportTray('تم تسليم الملف إلى خيار المشاركة. يبقى في الدرج.')}
+          catch(error){if(error.name!=='AbortError')refreshExportTray('لم تتم المشاركة. يمكنك تنزيل الملف بدلًا من ذلك.')}
+        };
+        actions.append(share);
+      }
+    }catch{}
   }
+  item.append(detail,actions);$('#exportList').append(item);exportEntries.push(entry);
+  refreshExportTray(name+' جاهز للتنزيل.');
   return true;
 };
 function setupForegroundUpdates(){
