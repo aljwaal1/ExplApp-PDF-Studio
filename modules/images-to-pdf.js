@@ -27,6 +27,7 @@ function optionsHtml(){
   <div class="field"><label>حجم الصفحة</label><select id="imagePdfPage"><option value="auto">حسب حجم كل صورة</option><option value="a4">A4</option><option value="letter">Letter</option></select></div>
   <div class="field"><label>اتجاه الصفحة</label><select id="imagePdfOrientation"><option value="auto">تلقائي</option><option value="portrait">عمودي</option><option value="landscape">أفقي</option></select></div>
   <div class="field"><label>الهامش</label><select id="imagePdfMargin"><option value="24">صغير</option><option value="42" selected>متوسط</option><option value="72">كبير</option><option value="0">بدون هامش</option></select></div>
+  <div class="field"><label for="imagePdfQuality">جودة الصور</label><select id="imagePdfQuality"><option value="2400" selected>متوازنة</option><option value="1600">ملف أصغر</option><option value="3200">تفاصيل أعلى</option></select></div>
  </div><div class="note">يمكن ترتيب الصور قبل التحويل. تدعم JPG وPNG وWebP، وتبقى المعالجة على جهازك.</div><div id="imagesPdfList" class="images-pdf-list"></div>`;
 }
 
@@ -71,12 +72,28 @@ async function imageInfo(file){
  }finally{URL.revokeObjectURL(url)}
 }
 
-async function asPngBytes(file){
- if(file.type==='image/png'||/\.png$/i.test(file.name))return new Uint8Array(await file.arrayBuffer());
- const {width,height,image}=await imageInfo(file);const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;const context=canvas.getContext('2d');context.fillStyle='#fff';context.fillRect(0,0,width,height);context.drawImage(image,0,0);
- const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png',0.95));
- if(!blob)throw Error(`تعذر تحويل الصورة: ${file.name}`);
- return new Uint8Array(await blob.arrayBuffer());
+function rasterSize(width,height,maxEdge){
+ const scale=Math.min(1,maxEdge/Math.max(width,height),Math.sqrt(6000000/(width*height)));
+ return [Math.max(1,Math.floor(width*scale)),Math.max(1,Math.floor(height*scale))];
+}
+
+async function imageForPdf(file,maxEdge){
+ const {width,height,image}=await imageInfo(file);
+ if(!width||!height)throw Error('لم يتمكن المتصفح من قراءة أبعاد الصورة');
+ const canvas=document.createElement('canvas');
+ [canvas.width,canvas.height]=rasterSize(width,height,maxEdge);
+ const usePng=/^image\/(png|webp)$/i.test(file.type)||/\.(png|webp)$/i.test(file.name);
+ const mime=usePng?'image/png':'image/jpeg';
+ try{
+  const context=canvas.getContext('2d',{alpha:usePng});
+  if(!context)throw Error('ذاكرة غير كافية لمعالجة الصورة');
+  if(!usePng){context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height)}
+  // Drawing the decoded image keeps the orientation shown in Safari, unlike embedding original JPEG bytes.
+  context.drawImage(image,0,0,canvas.width,canvas.height);
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,mime,0.9));
+  if(!blob)throw Error(`تعذر تحويل الصورة: ${file.name}`);
+  return {width:canvas.width,height:canvas.height,png:blob.type!=='image/jpeg',bytes:await blob.arrayBuffer()};
+ }finally{canvas.width=1;canvas.height=1}
 }
 
 function pageDimensions(mode,orientation,width,height){
@@ -90,21 +107,20 @@ function pageDimensions(mode,orientation,width,height){
 
 async function buildPdf(){
  if(!imageFiles.length)throw Error('اختر صورة واحدة على الأقل');
+ const files=imageFiles.slice(),maxEdge=Number($('#imagePdfQuality')?.value)||2400;
  const output=await PDFLib.PDFDocument.create();
  const mode=$('#imagePdfPage')?.value||'auto',orientation=$('#imagePdfOrientation')?.value||'auto',margin=Number($('#imagePdfMargin')?.value||42);
- for(let index=0;index<imageFiles.length;index++){
-  const file=imageFiles[index];
-  if(typeof prog==='function')prog((index/imageFiles.length)*90,`إضافة الصورة ${index+1} من ${imageFiles.length}`);
-  const {width,height}=await imageInfo(file);
-  let embedded;
-  if(file.type==='image/jpeg'||/\.jpe?g$/i.test(file.name))embedded=await output.embedJpg(await file.arrayBuffer());
-  else embedded=await output.embedPng(await asPngBytes(file));
+ for(let index=0;index<files.length;index++){
+  const file=files[index];
+  if(typeof prog==='function')prog((index/files.length)*90,`إضافة الصورة ${index+1} من ${files.length}`);
+  const {width,height,png,bytes}=await imageForPdf(file,maxEdge);
+  const embedded=png?await output.embedPng(bytes):await output.embedJpg(bytes);
   const [pageWidth,pageHeight]=pageDimensions(mode,orientation,width,height);const page=output.addPage([pageWidth,pageHeight]);
   const availableWidth=Math.max(1,pageWidth-margin*2),availableHeight=Math.max(1,pageHeight-margin*2);const scale=Math.min(availableWidth/embedded.width,availableHeight/embedded.height);const drawWidth=embedded.width*scale,drawHeight=embedded.height*scale;
   page.drawImage(embedded,{x:(pageWidth-drawWidth)/2,y:(pageHeight-drawHeight)/2,width:drawWidth,height:drawHeight});
  }
- const bytes=await output.save();const base=safeName(imageFiles[0]?.name.replace(/\.[^.]+$/,'')||'images');
- if(typeof download==='function')download(bytes,`${base}-${imageFiles.length}-images.pdf`,'application/pdf');
+ const bytes=await output.save();const base=safeName(files[0]?.name.replace(/\.[^.]+$/,'')||'images');
+ if(typeof download==='function')download(bytes,`${base}-${files.length}-images.pdf`,'application/pdf');
  if(typeof prog==='function'){prog(100,'تم إنشاء PDF');setTimeout(()=>typeof hideProg==='function'&&hideProg(),900)}
 }
 
