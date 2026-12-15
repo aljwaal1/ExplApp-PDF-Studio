@@ -10,14 +10,28 @@ internal fun parseOrderedPages(text: String, total: Int, requireAll: Boolean = f
         when (character) {
             in '٠'..'٩' -> '0' + (character - '٠')
             in '۰'..'۹' -> '0' + (character - '۰')
-            '،' -> ','
+            '،', ';', '؛' -> ','
+            '−' -> '-'
             else -> character
         }
     }.joinToString("")
     val selected = linkedSetOf<Int>()
     for (segment in normalized.split(',')) {
-        val token = pageToken.matchEntire(segment.trim())
-            ?: throw IllegalArgumentException("أدخل صفحات أو نطاقات مفصولة بفاصلة، مثل 1-3,5")
+        val part = segment.trim()
+        val parityStart = when (part.lowercase()) {
+            "odd", "فردي", "فردية" -> 1
+            "even", "زوجي", "زوجية" -> 2
+            else -> 0
+        }
+        if (parityStart != 0) {
+            require(parityStart <= total) { "لا توجد صفحات مطابقة لهذا الاختيار" }
+            for (page in parityStart..total step 2) {
+                require(selected.add(page - 1)) { "رقم الصفحة $page مكرر. أدخل كل صفحة مرة واحدة." }
+            }
+            continue
+        }
+        val token = pageToken.matchEntire(part)
+            ?: throw IllegalArgumentException("أدخل صفحات أو نطاقات مفصولة بفاصلة، مثل 1-3,5، أو اكتب فردي أو زوجي")
         val first = token.groupValues[1].toIntOrNull() ?: 0
         val last = token.groups[2]?.value?.let { it.toIntOrNull() ?: 0 } ?: first
         require(first in 1..total && last in 1..total) { "اختر أرقام صفحات بين 1 و$total" }

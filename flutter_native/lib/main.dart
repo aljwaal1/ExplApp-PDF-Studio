@@ -524,7 +524,7 @@ class _StudioHomeState extends State<StudioHome> {
                             : 'الصفحات المراد استخراجها',
                     helperText: mode == 'reorder'
                         ? 'مثال: 3,1,4,2. استخدم كل صفحة مرة واحدة.'
-                        : 'مثال: 1-3,5. النطاق 5-3 يبدأ من 5.',
+                        : 'مثال: 1-3,5. النطاق 5-3 يبدأ من 5. أو اكتب فردي أو زوجي.',
                     helperMaxLines: 2,
                   ),
                   keyboardType: TextInputType.text,
