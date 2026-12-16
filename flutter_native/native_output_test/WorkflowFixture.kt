@@ -15,6 +15,13 @@ fun main(args: Array<String>) {
     check(ocrDpi(4000f, 14000f) == dpi)
     check(runCatching { ocrDpi(Float.NaN, 842f) }.isFailure)
 
+    check(previewDpi(595f, 842f) == 105f)
+    val largePreview = previewDpi(14000f, 4000f)
+    check(largePreview > 0f && 14000f * largePreview / 72f <= 1600.01f)
+    check(previewDpi(4000f, 14000f) == largePreview)
+    check(runCatching { previewDpi(Float.POSITIVE_INFINITY, 842f) }.isFailure)
+    check(runCatching { previewDpi(0f, 842f) }.isFailure)
+
     val work = File(args.single())
     val output = File(work, "نماذج OCR.txt")
     val seen = mutableListOf<Int>()

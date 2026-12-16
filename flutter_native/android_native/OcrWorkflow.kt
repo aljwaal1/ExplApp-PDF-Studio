@@ -26,10 +26,16 @@ internal object OcrPageRange {
 }
 
 /** Cap both raster dimensions while keeping 180 DPI on standard-sized pages. */
-internal fun ocrDpi(widthPoints: Float, heightPoints: Float): Float {
+internal fun ocrDpi(widthPoints: Float, heightPoints: Float): Float =
+    boundedPdfRasterDpi(widthPoints, heightPoints, 180f, 3000f)
+
+internal fun previewDpi(widthPoints: Float, heightPoints: Float): Float =
+    boundedPdfRasterDpi(widthPoints, heightPoints, 105f, 1600f)
+
+private fun boundedPdfRasterDpi(widthPoints: Float, heightPoints: Float, preferred: Float, maxPixels: Float): Float {
     require(widthPoints.isFinite() && heightPoints.isFinite() &&
         widthPoints > 0f && heightPoints > 0f) { "أبعاد صفحة PDF غير صالحة" }
-    return minOf(180f, 216000f / maxOf(widthPoints, heightPoints))
+    return minOf(preferred, maxPixels * 72f / maxOf(widthPoints, heightPoints))
 }
 
 /** Stream pages into a private sibling file; publish only a non-empty, complete OCR result. */

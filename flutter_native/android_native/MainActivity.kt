@@ -83,10 +83,17 @@ class MainActivity : FlutterActivity() {
                             require(source.isFile) { "ملف المعاينة غير موجود" }
                             PDDocument.load(source).use { pdf ->
                                 require(page in 1..pdf.numberOfPages) { "صفحة غير موجودة" }
-                                val bitmap = PDFRenderer(pdf).renderImageWithDPI(page - 1, 105f)
+                                val box = pdf.getPage(page - 1).cropBox
+                                val renderer = PDFRenderer(pdf).apply { isSubsamplingAllowed = true }
+                                val bitmap = renderer.renderImageWithDPI(page - 1, previewDpi(box.width, box.height))
                                 val preview = File(cacheDir, "preview-${System.nanoTime()}.png")
                                 try {
-                                    FileOutputStream(preview).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                                    FileOutputStream(preview).use {
+                                        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) { "تعذر حفظ صورة المعاينة" }
+                                    }
+                                } catch (error: Exception) {
+                                    preview.delete()
+                                    throw error
                                 } finally { bitmap.recycle() }
                                 val value = mapOf("path" to preview.absolutePath, "total" to pdf.numberOfPages)
                                 runOnUiThread { result.success(value) }
