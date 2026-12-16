@@ -83,10 +83,17 @@ class MainActivity : FlutterActivity() {
                             require(source.isFile) { "ملف المعاينة غير موجود" }
                             PDDocument.load(source).use { pdf ->
                                 require(page in 1..pdf.numberOfPages) { "صفحة غير موجودة" }
-                                val bitmap = PDFRenderer(pdf).renderImageWithDPI(page - 1, 105f)
+                                val box = pdf.getPage(page - 1).cropBox
+                                val renderer = PDFRenderer(pdf).apply { isSubsamplingAllowed = true }
+                                val bitmap = renderer.renderImageWithDPI(page - 1, previewDpi(box.width, box.height))
                                 val preview = File(cacheDir, "preview-${System.nanoTime()}.png")
                                 try {
-                                    FileOutputStream(preview).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                                    FileOutputStream(preview).use {
+                                        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) { "تعذر حفظ صورة المعاينة" }
+                                    }
+                                } catch (error: Exception) {
+                                    preview.delete()
+                                    throw error
                                 } finally { bitmap.recycle() }
                                 val value = mapOf("path" to preview.absolutePath, "total" to pdf.numberOfPages)
                                 runOnUiThread { result.success(value) }
@@ -133,14 +140,14 @@ class MainActivity : FlutterActivity() {
                                 merger.mergeDocuments(null)
                             }
                             "split" -> PDDocument.load(File(inputs[0])).use { source ->
-                                val selected = parsePages(pages, source.numberOfPages)
+                                val selected = parseOrderedPages(pages, source.numberOfPages)
                                 PDDocument().use { output ->
-                                    selected.forEach { i -> output.importPage(source.getPage(i)) }
+                                    importSelectedPages(source, output, selected)
                                     output.save(target)
                                 }
                             }
                             "delete" -> PDDocument.load(File(inputs[0])).use { source ->
-                                val removed = parsePages(pages, source.numberOfPages).toSet()
+                                val removed = parseOrderedPages(pages, source.numberOfPages).toSet()
                                 require(removed.size < source.numberOfPages) { "لا يمكن حذف جميع الصفحات" }
                                 for (i in source.numberOfPages - 1 downTo 0) {
                                     if (removed.contains(i)) source.removePage(i)
@@ -148,18 +155,15 @@ class MainActivity : FlutterActivity() {
                                 source.save(target)
                             }
                             "reorder" -> PDDocument.load(File(inputs[0])).use { source ->
-                                val ordered = parsePages(pages, source.numberOfPages)
-                                require(ordered.size == source.numberOfPages && ordered.toSet().size == source.numberOfPages) { "يجب تحديد جميع الصفحات مرة واحدة دون تكرار" }
+                                val ordered = parseOrderedPages(pages, source.numberOfPages, requireAll = true)
                                 PDDocument().use { output ->
-                                    ordered.forEach { i -> output.importPage(source.getPage(i)) }
+                                    importSelectedPages(source, output, ordered)
                                     output.save(target)
                                 }
                             }
                             "reverse" -> PDDocument.load(File(inputs[0])).use { source ->
                                 PDDocument().use { output ->
-                                    for (i in source.numberOfPages - 1 downTo 0) {
-                                        output.importPage(source.getPage(i))
-                                    }
+                                    importSelectedPages(source, output, source.numberOfPages - 1 downTo 0)
                                     output.save(target)
                                 }
                             }
@@ -438,24 +442,4 @@ class MainActivity : FlutterActivity() {
 
     private fun htmlEscape(value: String): String = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&apos;")
 
-    private fun parsePages(text: String, total: Int): List<Int> {
-        val pages = linkedSetOf<Int>()
-        text.split(",").forEach { raw ->
-            val item = raw.trim()
-            if (item.contains("-")) {
-                val ends = item.split("-").map { it.trim().toInt() }
-                require(ends.size == 2) { "نطاق الصفحات غير صحيح" }
-                for (p in minOf(ends[0], ends[1])..maxOf(ends[0], ends[1])) {
-                    require(p in 1..total) { "رقم الصفحة خارج الملف" }
-                    pages.add(p - 1)
-                }
-            } else if (item.isNotBlank()) {
-                val p = item.toInt()
-                require(p in 1..total) { "رقم الصفحة خارج الملف" }
-                pages.add(p - 1)
-            }
-        }
-        require(pages.isNotEmpty()) { "اختر صفحة واحدة على الأقل" }
-        return pages.toList()
-    }
 }

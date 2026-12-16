@@ -153,8 +153,8 @@ class _StudioHomeState extends State<StudioHome> {
         previewPage = page;
         error = null;
       });
-    } catch (e) {
-      if (mounted) setState(() => error = 'تعذر عرض معاينة PDF: $e');
+    } catch (_) {
+      if (mounted) setState(() => error = 'تعذر عرض معاينة PDF. جرّب صفحة أخرى.');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -468,14 +468,27 @@ class _StudioHomeState extends State<StudioHome> {
                 Card(
                   child: Column(
                     children: [
+                      ListTile(
+                        leading: const Icon(Icons.preview_outlined),
+                        title: const Text('معاينة المستند'),
+                        subtitle: Semantics(
+                          liveRegion: true,
+                          child: Text('صفحة $previewPage من $previewTotal'),
+                        ),
+                      ),
                       SizedBox(
-                        height: 380,
+                        height: (MediaQuery.sizeOf(context).height * 0.45)
+                            .clamp(200.0, 460.0)
+                            .toDouble(),
                         child: InteractiveViewer(
                           minScale: 0.8,
                           maxScale: 5,
                           child: Image.file(
                             File(previewPath!),
                             fit: BoxFit.contain,
+                            semanticLabel: 'معاينة الصفحة $previewPage',
+                            errorBuilder: (context, error, stackTrace) =>
+                                const Center(child: Text('تعذر عرض صورة الصفحة')),
                           ),
                         ),
                       ),
@@ -483,18 +496,19 @@ class _StudioHomeState extends State<StudioHome> {
                         alignment: WrapAlignment.center,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          IconButton(
+                          TextButton.icon(
                             onPressed: busy || previewPage <= 1
                                 ? null
                                 : () => preview(page: previewPage - 1),
-                            icon: const Icon(Icons.chevron_right),
+                            icon: const Icon(Icons.arrow_back),
+                            label: const Text('السابقة'),
                           ),
-                          Text('صفحة $previewPage من $previewTotal'),
-                          IconButton(
+                          TextButton.icon(
                             onPressed: busy || previewPage >= previewTotal
                                 ? null
                                 : () => preview(page: previewPage + 1),
-                            icon: const Icon(Icons.chevron_left),
+                            icon: const Icon(Icons.arrow_forward),
+                            label: const Text('التالية'),
                           ),
                         ],
                       ),
@@ -515,6 +529,7 @@ class _StudioHomeState extends State<StudioHome> {
               if (mode == 'split' || mode == 'delete' || mode == 'reorder')
                 TextField(
                   controller: pages,
+                  textDirection: TextDirection.ltr,
                   decoration: InputDecoration(
                     labelText: mode == 'delete'
                         ? 'الصفحات المراد حذفها'
@@ -522,8 +537,9 @@ class _StudioHomeState extends State<StudioHome> {
                             ? 'الترتيب الجديد لكل الصفحات'
                             : 'الصفحات المراد استخراجها',
                     helperText: mode == 'reorder'
-                        ? 'مثال لملف من 4 صفحات: 3,1,4,2'
-                        : 'مثال: 1-3,5',
+                        ? 'مثال: 3,1,4,2. استخدم كل صفحة مرة واحدة.'
+                        : 'مثال: 1-3,5. النطاق 5-3 يبدأ من 5. أو اكتب فردي أو زوجي.',
+                    helperMaxLines: 2,
                   ),
                   keyboardType: TextInputType.text,
                 ),
