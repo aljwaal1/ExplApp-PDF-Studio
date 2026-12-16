@@ -12,6 +12,9 @@ internal fun parseOrderedPages(text: String, total: Int, requireAll: Boolean = f
             in '۰'..'۹' -> '0' + (character - '۰')
             '،', ';', '؛' -> ','
             '−' -> '-'
+            // Unicode bidi formatting can arrive via copy/paste from RTL text.
+            // Treat controls as whitespace; never join digits across them.
+            '\u061C', '\u200E', '\u200F', in '\u202A'..'\u202E', in '\u2066'..'\u2069' -> ' '
             else -> character
         }
     }.joinToString("")
