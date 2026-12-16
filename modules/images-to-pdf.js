@@ -1,6 +1,6 @@
 (()=>{
 'use strict';
-let active=false;
+let active=false,exporting=false,photoGeneration=0;
 let imageFiles=[];
 
 const $=selector=>document.querySelector(selector);
@@ -16,7 +16,7 @@ function addStyles(){
  .images-pdf-item{display:grid;grid-template-columns:52px 1fr auto;gap:10px;align-items:center;border:1px solid var(--l);border-radius:12px;padding:8px;background:#fbfcff}
  .images-pdf-item img{width:52px;height:52px;object-fit:cover;border-radius:8px;border:1px solid var(--l)}
  .images-pdf-item strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.images-pdf-item small{color:var(--m)}
- .images-pdf-controls{display:flex;gap:5px}.images-pdf-controls button{padding:6px 9px;min-width:34px}
+ .images-pdf-controls{display:flex;gap:5px}.images-pdf-controls button{padding:6px 9px;min-width:44px;min-height:44px}
  @media(max-width:620px){.images-pdf-item{grid-template-columns:44px 1fr}.images-pdf-item img{width:44px;height:44px}.images-pdf-controls{grid-column:1/-1}.images-pdf-controls button{flex:1}}
  `;
  document.head.appendChild(style);
@@ -24,9 +24,9 @@ function addStyles(){
 
 function optionsHtml(){
  return `<div class="row">
-  <div class="field"><label>حجم الصفحة</label><select id="imagePdfPage"><option value="auto">حسب حجم كل صورة</option><option value="a4">A4</option><option value="letter">Letter</option></select></div>
-  <div class="field"><label>اتجاه الصفحة</label><select id="imagePdfOrientation"><option value="auto">تلقائي</option><option value="portrait">عمودي</option><option value="landscape">أفقي</option></select></div>
-  <div class="field"><label>الهامش</label><select id="imagePdfMargin"><option value="24">صغير</option><option value="42" selected>متوسط</option><option value="72">كبير</option><option value="0">بدون هامش</option></select></div>
+  <div class="field"><label for="imagePdfPage">حجم الصفحة</label><select id="imagePdfPage"><option value="auto">حسب حجم كل صورة</option><option value="a4">A4</option><option value="letter">Letter</option></select></div>
+  <div class="field"><label for="imagePdfOrientation">اتجاه الصفحة</label><select id="imagePdfOrientation"><option value="auto">تلقائي</option><option value="portrait">عمودي</option><option value="landscape">أفقي</option></select></div>
+  <div class="field"><label for="imagePdfMargin">الهامش</label><select id="imagePdfMargin"><option value="24">صغير</option><option value="42" selected>متوسط</option><option value="72">كبير</option><option value="0">بدون هامش</option></select></div>
   <div class="field"><label for="imagePdfQuality">جودة الصور</label><select id="imagePdfQuality"><option value="2400" selected>متوازنة</option><option value="1600">ملف أصغر</option><option value="3200">تفاصيل أعلى</option></select></div>
  </div><div class="note">يمكن ترتيب الصور قبل التحويل. تدعم JPG وPNG وWebP، وتبقى المعالجة على جهازك.</div><div id="imagesPdfList" class="images-pdf-list"></div>`;
 }
@@ -42,7 +42,7 @@ function renderList(){
  list.innerHTML='';
  imageFiles.forEach((file,index)=>{
   const row=document.createElement('div');row.className='images-pdf-item';
-  const img=document.createElement('img');const url=URL.createObjectURL(file);img.src=url;img.dataset.url=url;img.alt='';
+  const img=document.createElement('img');const url=URL.createObjectURL(file);img.loading='lazy';img.decoding='async';img.src=url;img.dataset.url=url;img.alt='';
   const info=document.createElement('div');const name=document.createElement('strong');name.textContent=file.name;const size=document.createElement('small');size.textContent=`${(file.size/1048576).toFixed(2)} MB`;info.append(name,size);
   const controls=document.createElement('div');controls.className='images-pdf-controls';
   const up=document.createElement('button');up.type='button';up.textContent='↑';up.title='تحريك للأعلى';up.disabled=index===0;up.onclick=()=>{[imageFiles[index-1],imageFiles[index]]=[imageFiles[index],imageFiles[index-1]];renderList()};
@@ -55,7 +55,7 @@ function renderList(){
 function updateState(){
  const info=$('#info'),run=$('#run');
  if(info){info.style.display=imageFiles.length?'block':'none';info.textContent=imageFiles.length?`تم اختيار ${imageFiles.length} صورة — اسحب أو اختر صورًا أخرى للإضافة`:''}
- if(run)run.disabled=!imageFiles.length;
+ if(run)run.disabled=exporting||!imageFiles.length;
 }
 
 function addFiles(files){
@@ -105,21 +105,23 @@ function pageDimensions(mode,orientation,width,height){
  return dimensions;
 }
 
-async function buildPdf(){
+async function buildPdf(generation){
  if(!imageFiles.length)throw Error('اختر صورة واحدة على الأقل');
  const files=imageFiles.slice(),maxEdge=Number($('#imagePdfQuality')?.value)||2400;
  const output=await PDFLib.PDFDocument.create();
  const mode=$('#imagePdfPage')?.value||'auto',orientation=$('#imagePdfOrientation')?.value||'auto',margin=Number($('#imagePdfMargin')?.value||42);
  for(let index=0;index<files.length;index++){
+  if(generation!==photoGeneration)return;
   const file=files[index];
   if(typeof prog==='function')prog((index/files.length)*90,`إضافة الصورة ${index+1} من ${files.length}`);
   const {width,height,png,bytes}=await imageForPdf(file,maxEdge);
+  if(generation!==photoGeneration)return;
   const embedded=png?await output.embedPng(bytes):await output.embedJpg(bytes);
   const [pageWidth,pageHeight]=pageDimensions(mode,orientation,width,height);const page=output.addPage([pageWidth,pageHeight]);
   const availableWidth=Math.max(1,pageWidth-margin*2),availableHeight=Math.max(1,pageHeight-margin*2);const scale=Math.min(availableWidth/embedded.width,availableHeight/embedded.height);const drawWidth=embedded.width*scale,drawHeight=embedded.height*scale;
   page.drawImage(embedded,{x:(pageWidth-drawWidth)/2,y:(pageHeight-drawHeight)/2,width:drawWidth,height:drawHeight});
  }
- const bytes=await output.save();const base=safeName(files[0]?.name.replace(/\.[^.]+$/,'')||'images');
+ const bytes=await output.save();if(generation!==photoGeneration)return;const base=safeName(files[0]?.name.replace(/\.[^.]+$/,'')||'images');
  if(typeof download==='function')download(bytes,`${base}-${files.length}-images.pdf`,'application/pdf');
  if(typeof prog==='function'){prog(100,'تم إنشاء PDF');setTimeout(()=>typeof hideProg==='function'&&hideProg(),900)}
 }
@@ -140,7 +142,7 @@ function activate(button){
 
 function deactivate(){
  if(!active)return;
- active=false;imageFiles=[];revokePreviews();
+ active=false;photoGeneration++;imageFiles=[];revokePreviews();if($('#run')?.textContent==='جارٍ إنشاء PDF…')$('#run').textContent='تنفيذ';
  if($('#imageFiles'))$('#imageFiles').value='';
  setSourceMode(false);
 }
@@ -157,8 +159,8 @@ function init(){
   addFiles(event.target.files);event.target.value='';
  });
  const drop=$('#drop');drop.addEventListener('drop',event=>{if(!active)return;event.preventDefault();event.stopImmediatePropagation();drop.classList.remove('drag');addFiles(event.dataTransfer.files)},true);
- $('#run').addEventListener('click',async event=>{if(!active)return;event.preventDefault();event.stopImmediatePropagation();const run=$('#run');try{run.disabled=true;await buildPdf()}catch(error){alert(error.message||'تعذر إنشاء PDF')}finally{run.disabled=!imageFiles.length}},true);
- $('#reset').addEventListener('click',event=>{if(!active)return;event.stopImmediatePropagation();imageFiles=[];revokePreviews();$('#options').innerHTML=optionsHtml();updateState()},true);
+ $('#run').addEventListener('click',async event=>{if(!active)return;event.preventDefault();event.stopImmediatePropagation();if(exporting)return;exporting=true;let failure=null;const generation=photoGeneration;const run=$('#run'),label=run.textContent;const options=$('#options');try{run.textContent='جارٍ إنشاء PDF…';run.disabled=true;options?.setAttribute('aria-busy','true');await buildPdf(generation)}catch(error){failure=error.message||'تعذر إنشاء PDF'}finally{exporting=false;options?.removeAttribute('aria-busy');if(active){run.textContent=label;updateState();if(failure&&generation===photoGeneration){if(typeof hideProg==='function')hideProg();const info=$('#info');info.style.display='block';info.textContent=failure}}}},true);
+ $('#reset').addEventListener('click',event=>{if(!active)return;event.stopImmediatePropagation();photoGeneration++;if(typeof hideProg==='function')hideProg();imageFiles=[];revokePreviews();$('#options').innerHTML=optionsHtml();updateState()},true);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
