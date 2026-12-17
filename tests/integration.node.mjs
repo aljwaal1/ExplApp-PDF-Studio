@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 
@@ -23,19 +22,10 @@ assert.ok(sw.includes('modules/pdf-word-docx.js'),'وحدة Word غير مرتب
 assert.ok(sw.includes('modules/pdf-tables-advanced.js'),'وحدة الجداول غير مرتبطة في PWA');
 assert.ok(sw.includes('modules/pdf-existing-tools-enhanced.js'),'تحسينات الأدوات الحالية غير مرتبطة في PWA');
 
-const sandbox={self:{addEventListener(){}}};
-vm.createContext(sandbox);
-vm.runInContext(sw,sandbox,{filename:'sw.js'});
-const htmlWithEmbeddedBody=`<!doctype html><html><body><script>const exported='<html><body>text</body></html>';</script><main>واجهة سليمة</main></body></html>`;
-const patched=vm.runInContext(`patchHtml(${JSON.stringify(htmlWithEmbeddedBody)})`,sandbox);
-const embeddedBody=patched.indexOf("text</body></html>'");
-const firstModule=patched.indexOf('<script src="./core/pdf-studio-utils.js"></script>');
-const finalBody=patched.lastIndexOf('</body>');
-assert.ok(embeddedBody>=0,'تم تغيير قالب HTML الموجود داخل JavaScript');
-assert.ok(firstModule>embeddedBody,'تم حقن وحدات PWA داخل JavaScript بدل نهاية الصفحة');
-assert.ok(firstModule<finalBody,'يجب حقن وحدات PWA قبل وسم body الأخير');
-const patchedTwice=vm.runInContext(`patchHtml(${JSON.stringify(patched)})`,sandbox);
-assert.equal(patchedTwice,patched,'حقن وحدات PWA يجب أن يكون آمنًا عند التكرار');
+// Installed shell serves byte-identical HTML; no runtime injection can enter an inline script's template.
+assert.equal(sw.includes('patchHtml'),false);
+assert.ok(sw.includes("cache.match(new URL('./index.html',scope))"));
+assert.equal(sw.includes('https://'),false,'The PDF Studio worker should not fetch external runtimes');
 
 // Every module must load on the first visit, including before the service worker takes control.
 const page=read('index.html');

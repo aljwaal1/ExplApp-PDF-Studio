@@ -125,7 +125,7 @@ async function runBatch(){
         setProgress(3+((fileIndex+(pageNo/pdf.numPages))/input.length)*91,`معالجة ${file.name} — الصفحة ${pageNo}`);
         const page=await pdf.getPage(pageNo);const content=await page.getTextContent();const nativeText=content.items.map(item=>item.str||'').join(' ').trim();
         const useOcr=source==='ocr'||(source==='auto'&&nativeText.replace(/\s/g,'').length<20);
-        if(useOcr){if(!navigator.onLine)throw Error('OCR يحتاج الإنترنت في أول استخدام');if(!worker)worker=await Tesseract.createWorker('ara+eng');pages.push(await recognizePage(page,worker))}
+        if(useOcr){if(!worker)worker=await createStudioOcrWorker('ara+eng');pages.push(await recognizePage(page,worker))}
         else pages.push((await extractPageText(pdf,pageNo))||nativeText);
       }
       const base=U().safeName(file.name);const content=format==='md'?pages.map(pageMarkdown).join('\n\n---\n\n'):'\ufeff'+pages.map((text,index)=>`--- الصفحة ${index+1} ---\n${text}`).join('\n\n');

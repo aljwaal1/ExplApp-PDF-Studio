@@ -176,7 +176,7 @@ async function extractTables(file){
       setProgress(5+(index/pages.length)*82,`${useOcr?'OCR وفهم':'تحليل'} جدول الصفحة ${pageNo}`);
       if(useOcr){
         if(!navigator.onLine)throw Error('الجداول المصورة تحتاج الإنترنت في أول استخدام لتحميل OCR العربي');
-        if(!worker)worker=await Tesseract.createWorker('ara+eng');
+        if(!worker)worker=await createStudioOcrWorker('ara+eng');
         tables.push(...await extractOcrPage(page,pageNo,worker));
       }else tables.push(...await extractTextPage(page,pageNo));
     }

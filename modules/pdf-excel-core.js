@@ -171,7 +171,7 @@ function preprocessOcrCanvas(canvas){
 async function extractTextRows(pdf){const records=[];for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){const page=await pdf.getPage(pageNo),content=await page.getTextContent();records.push(...buildRecords(groupRows(content.items),pageNo))}return records}
 async function extractOcrRows(pdf,lang='ara+eng'){
   if(!window.Tesseract)throw Error('محرك OCR غير متوفر');
-  const worker=await Tesseract.createWorker(lang),records=[];
+  const worker=await createStudioOcrWorker(lang),records=[];
   try{for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){const page=await pdf.getPage(pageNo),viewport=page.getViewport({scale:2}),canvas=document.createElement('canvas');canvas.width=viewport.width;canvas.height=viewport.height;await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;preprocessOcrCanvas(canvas);const result=await worker.recognize(canvas);const items=(result.data.words||[]).map(word=>({str:word.text,transform:[1,0,0,1,word.bbox.x0,canvas.height-word.bbox.y0],width:word.bbox.x1-word.bbox.x0}));records.push(...buildRecords(groupRows(items),pageNo))}}finally{await worker.terminate()}return records;
 }
 function exportXlsx(records,name){

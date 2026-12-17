@@ -167,7 +167,7 @@ async function scanWithOcr(pdf){
   const chapters=[];let worker=null;
   try{
     U().setProgress(60,'تشغيل OCR لاكتشاف CHAPTER في الصفحات المصورة…');
-    worker=await Tesseract.createWorker('eng');
+    worker=await createStudioOcrWorker('eng');
     for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){
       U().setProgress(60+(pageNo/pdf.numPages)*28,`OCR لعناوين الفصول — الصفحة ${pageNo} من ${pdf.numPages}`);
       const page=await pdf.getPage(pageNo);

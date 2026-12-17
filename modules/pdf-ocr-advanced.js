@@ -126,7 +126,7 @@ async function runOcr(){
   const data=await file.arrayBuffer();
   const pdf=await pdfjsLib.getDocument({isEvalSupported:false,data}).promise;
   const pageNumbers=parsePages($('#ocrPagesAdvanced')?.value,pdf.numPages);
-  const worker=await Tesseract.createWorker(language,1,{
+  const worker=await createStudioOcrWorker(language,1,{
     logger:message=>{
       if(message.status==='recognizing text'&&Number.isFinite(message.progress)){
         const current=Number($('#ocrCurrentIndex')?.value)||0;
