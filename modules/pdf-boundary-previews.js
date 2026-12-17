@@ -3,9 +3,7 @@
 
 const $=selector=>document.querySelector(selector);
 const U=()=>window.PDFStudioUtils;
-let cachedPdf=null;
-let cachedSignature='';
-let loadPromise=null;
+const currentPdf=()=>window.ExplAppPdfSource?.document()||null;
 
 function ensureStyles(){
   if($('#boundaryPreviewStyles'))return;
@@ -28,30 +26,6 @@ function ensureStyles(){
   document.head.appendChild(style);
 }
 
-function selectedPdfFile(){
-  return window.ExplAppSession?.getActiveFile?.()||[...($('#files')?.files||[])].find(file=>/\.pdf$/i.test(file.name))||null;
-}
-
-function signature(file){return file?`${file.name}|${file.size}|${file.lastModified}`:''}
-
-async function getPdf(){
-  const file=selectedPdfFile();
-  if(!file)return null;
-  const sig=signature(file);
-  if(cachedPdf&&cachedSignature===sig)return cachedPdf;
-  if(loadPromise&&cachedSignature===sig)return loadPromise;
-  cachedSignature=sig;
-  loadPromise=(async()=>{
-    const bytes=await file.arrayBuffer();
-    const doc=await pdfjsLib.getDocument({isEvalSupported:false,data:bytes.slice(0)}).promise;
-    cachedPdf=doc;
-    return doc;
-  })();
-  try{return await loadPromise}finally{loadPromise=null}
-}
-
-function clearPdfCache(){cachedPdf=null;cachedSignature='';loadPromise=null}
-
 async function renderThumb(pdf,pageNo,canvas,status){
   const token=String((Number(canvas.dataset.renderToken)||0)+1);
   canvas.dataset.renderToken=token;
@@ -71,7 +45,7 @@ async function renderThumb(pdf,pageNo,canvas,status){
   const ctx=temp.getContext('2d',{alpha:false});
   ctx.fillStyle='#fff';ctx.fillRect(0,0,temp.width,temp.height);
   await page.render({canvasContext:ctx,viewport}).promise;
-  if(canvas.dataset.renderToken!==token)return;
+  if(!canvas.isConnected||pdf!==currentPdf()||canvas.dataset.renderToken!==token)return;
   canvas.width=temp.width;
   canvas.height=temp.height;
   const renderedCssWidth=Math.round(viewport.width/pixelRatio);
@@ -98,14 +72,14 @@ function setRangeTitle(box,start,end,count){
 }
 
 async function renderBoundaryBox(box,start,end){
-  const pdf=await getPdf();
-  if(!pdf)return;
+  const pdf=currentPdf();
+  if(!box.isConnected||!pdf)return;
   const startCanvas=box.querySelector('[data-boundary-canvas="start"]');
   const endCanvas=box.querySelector('[data-boundary-canvas="end"]');
   const startStatus=box.querySelector('[data-boundary-status="start"]');
   const endStatus=box.querySelector('[data-boundary-status="end"]');
-  if(startCanvas)renderThumb(pdf,start,startCanvas,startStatus).catch(()=>{if(startStatus)startStatus.textContent='تعذر عرض الصفحة'});
-  if(endCanvas)renderThumb(pdf,end,endCanvas,endStatus).catch(()=>{if(endStatus)endStatus.textContent='تعذر عرض الصفحة'});
+  if(startCanvas)renderThumb(pdf,start,startCanvas,startStatus).catch(()=>{if(box.isConnected&&pdf===currentPdf()&&startStatus)startStatus.textContent='تعذر عرض الصفحة'});
+  if(endCanvas)renderThumb(pdf,end,endCanvas,endStatus).catch(()=>{if(box.isConnected&&pdf===currentPdf()&&endStatus)endStatus.textContent='تعذر عرض الصفحة'});
 }
 
 function prepareBookOptions(){
@@ -167,14 +141,22 @@ function installSplitPreview(){
     box.innerHTML=`<div class="boundary-range-title">اختر نطاق الصفحات لمعاينته</div>${previewMarkup()}<div class="split-boundary-note">معاينة فقط — لن يتم تنفيذ أي تقطيع قبل الضغط على «تنفيذ».</div>`;
     options.appendChild(box);
   }
+  box.hidden=!currentPdf();
   if(input.dataset.boundaryPreviewBound)return;
   input.dataset.boundaryPreviewBound='1';
   let timer=null;
   const refresh=()=>{
     clearTimeout(timer);
-    timer=setTimeout(async()=>{
-      const pdf=await getPdf();
-      if(!pdf)return;
+    // Invalidate and release old previews immediately, even before the next render.
+    for(const canvas of box.querySelectorAll('canvas')){
+      canvas.dataset.renderToken=String((Number(canvas.dataset.renderToken)||0)+1);
+      canvas.width=1;canvas.height=1;
+    }
+    for(const status of box.querySelectorAll('.boundary-preview-status'))status.textContent='';
+    box.hidden=!currentPdf();
+    timer=setTimeout(()=>{
+      const pdf=currentPdf();
+      if(!box.isConnected||!pdf)return;
       const selection=parseSplitSelection(pdf);
       if(!selection)return;
       if(selection.error){box.querySelector('.boundary-range-title').textContent='صيغة الصفحات غير صحيحة — صحح النطاق لرؤية المعاينة';return}
@@ -182,7 +164,7 @@ function installSplitPreview(){
       renderBoundaryBox(box,selection.start,selection.end).catch(()=>{});
     },160);
   };
-  input.addEventListener('input',refresh);input.addEventListener('change',refresh);refresh();
+  input.addEventListener('input',refresh);input.addEventListener('change',refresh);input.addEventListener('explapp-preview-refresh',refresh);refresh();
 }
 
 function refreshEnhancements(){ensureStyles();prepareBookOptions();enhanceBookCards();installSplitPreview()}
@@ -193,8 +175,10 @@ function init(){
   if($('#options'))observer.observe($('#options'),{childList:true,subtree:true});
   if($('#results'))observer.observe($('#results'),{childList:true,subtree:true});
   $('#tools')?.addEventListener('click',()=>setTimeout(refreshEnhancements,40));
-  $('#files')?.addEventListener('change',()=>{clearPdfCache();setTimeout(refreshEnhancements,120)});
-  $('#reset')?.addEventListener('click',()=>{clearPdfCache();setTimeout(refreshEnhancements,40)});
+  document.addEventListener('explapp-pdf-source-change',()=>{
+    installSplitPreview();
+    $('#pages')?.dispatchEvent(new Event('explapp-preview-refresh'));
+  });
   addEventListener('resize',()=>setTimeout(()=>document.querySelectorAll('.book-boundary-preview,#splitBoundaryPreviewBox').forEach(box=>{
     const start=Number(box.querySelector('[data-boundary-status="start"]')?.textContent.match(/\d+/)?.[0]);
     const end=Number(box.querySelector('[data-boundary-status="end"]')?.textContent.match(/\d+/)?.[0]);
@@ -203,6 +187,6 @@ function init(){
   refreshEnhancements();
 }
 
-window.ExplAppBoundaryPreviews=Object.freeze({refresh:refreshEnhancements,clearPdfCache});
+window.ExplAppBoundaryPreviews=Object.freeze({refresh:refreshEnhancements});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();

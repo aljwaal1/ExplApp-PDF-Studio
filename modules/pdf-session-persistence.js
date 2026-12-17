@@ -300,7 +300,7 @@ function init(){
 }
 
 window.ExplAppSession=Object.freeze({
-  getActiveFile:()=>[...($('#files')?.files||[])][0]||restoredFile,
+  getActiveFile:()=>window.ExplAppPdfSource ? window.ExplAppPdfSource.file() : ([...($('#files')?.files||[])][0]||restoredFile),
   restoreLastFile,
   clearSavedSession,
   getMeta:readMeta
