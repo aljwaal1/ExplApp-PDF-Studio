@@ -3,7 +3,7 @@
 
 const $=selector=>document.querySelector(selector);
 const GROUPS={
-  split:'تحرير',merge:'تحرير',organize:'تحرير',blank:'تحرير',stamp:'تحرير',
+  split:'تحرير',merge:'تحرير',organize:'تحرير',blank:'تحرير',compress:'تحرير',stamp:'تحرير',
   search:'قراءة',compare:'قراءة',book:'قراءة',
   txt:'تحويل',md:'تحويل',word:'تحويل',images:'تحويل',tables:'تحويل',ocr:'تحويل',batch:'تحويل'
 };
