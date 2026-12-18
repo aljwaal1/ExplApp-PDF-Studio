@@ -1,0 +1,14 @@
+# Web-only iPhone review
+
+Copy the root web project into an isolated staging directory and overlay the files in this directory at the staging root. Serve it from a dedicated loopback origin/port; do not overlay the repository root or open this folder directly. The staged app reads the existing web runtime and vendor files; their tracked paths are unchanged. Do not deploy this via the production Pages workflow.
+
+From this branch checkout, preview locally:
+
+```sh
+stage=$(mktemp -d)
+git archive HEAD | tar -x -C "$stage"
+cp "$stage"/ios-review/{index.html,sw.js,explapp-base.v1.css,explapp-ios.v1.css,explapp-ui.v1.mjs} "$stage"/
+python3 -m http.server 8765 --bind 127.0.0.1 --directory "$stage"
+```
+
+Open http://127.0.0.1:8765/. Use a port not already used for production development. OCR packages remain optional and are handled by the existing application.
