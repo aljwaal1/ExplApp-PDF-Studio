@@ -6,8 +6,10 @@ From this branch checkout, preview locally:
 
 ```sh
 stage=$(mktemp -d)
-git archive HEAD | tar -x -C "$stage"
+git archive HEAD core modules ui vendor excel-tool.js icon.svg manifest.webmanifest ios-review | tar -x -C "$stage"
 cp "$stage"/ios-review/{index.html,sw.js,explapp-base.v1.css,explapp-ios.v1.css,explapp-ui.v1.mjs} "$stage"/
+cp "$stage"/ios-review/modules/offline-pdf-pack.js "$stage"/modules/offline-pdf-pack.js
+rm -r -- "$stage/ios-review"
 python3 -m http.server 8765 --bind 127.0.0.1 --directory "$stage"
 ```
 

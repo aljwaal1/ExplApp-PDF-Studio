@@ -1,7 +1,7 @@
 'use strict';
 importScripts('./modules/offline-pdf-pack.js');
 const {PACK_CACHE,OCR_FILES}=ExplAppOfflinePdfPack;
-const CACHE='explapp-pdf-studio-ios-review-v1';
+const CACHE='explapp-pdf-studio-ios-review-v2';
 const MODULE_SCRIPTS=[
  './core/pdf-studio-utils.js',
  './modules/pdf-compression.js',
