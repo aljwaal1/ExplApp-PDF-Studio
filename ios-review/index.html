@@ -53,6 +53,10 @@ main{padding-inline:max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-
 .export-actions button{background:transparent;color:inherit;border:1px solid currentColor}
 .export-actions :focus-visible{outline:2px solid currentColor;outline-offset:3px}
 .compression-approval{display:flex;align-items:center;gap:12px;min-height:44px;line-height:1.5;cursor:pointer}.compression-approval input{width:22px;height:22px;flex:none}#compressStatus{line-height:1.6}
+#visualSignature{width:min(94vw,540px);max-height:85dvh;overflow:auto;padding:16px;border-radius:16px;color:inherit;background:Canvas;border:1px solid currentColor}#visualSignature::backdrop{background:#0008}
+#signaturePad{width:100%;height:auto;display:block;touch-action:none;background:white;border:1px dashed #63788f;border-radius:9px}
+#signaturePreview{display:block;max-width:100%;height:auto;margin:auto;background:white}#signaturePreview[hidden]{display:none}
+#signaturePage{width:5em}#visualSignature button,#openVisualSignature{min-height:44px}#visualSignature select,#visualSignature input{font-size:16px}
 </style><link rel="stylesheet" href="./explapp-base.v1.css"><link rel="stylesheet" href="./explapp-ios.v1.css"></head><body class="explapp-shell"><header><div class="brand">ExplApp PDF Studio<small>استوديو PDF عربي متكامل</small></div><div class="header-actions"><button id="install" class="install" type="button" hidden>تثبيت</button><span id="net" class="status" role="status">متصل</span></div></header><main><section class="hero"><h1>كل أدوات PDF في مكان واحد</h1><p>اختر ملفًا أو صورًا. المعالجة تبقى على جهازك.</p></section>
 <section class="panel" id="workspace" aria-label="مساحة عمل PDF">
   <div class="drop" id="drop">
@@ -72,6 +76,22 @@ main{padding-inline:max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-
     </div>
   </div>
   <div id="info" class="info" role="status"></div>
+  <button type="button" id="openVisualSignature" class="secondary">إضافة توقيع بخط اليد</button>
+  <p id="signatureEntryStatus" role="status"></p>
+  <dialog id="visualSignature" aria-labelledby="signatureTitle">
+    <h2 id="signatureTitle">توقيع بخط اليد</h2>
+    <p>يُضاف كصورة على نسخة جديدة من الملف. ليس توقيعًا رقميًا موثّقًا. تعديل ملف موقّع رقميًا قد يبطل توقيعاته السابقة.</p>
+    <canvas id="signaturePad" width="640" height="180" aria-label="مساحة رسم التوقيع بالإصبع أو الفأرة"></canvas>
+    <div class="row"><button type="button" id="signatureClear">مسح الرسم</button></div>
+    <div class="row"><label for="signaturePage">الصفحة</label><input type="number" inputmode="numeric" id="signaturePage" min="1" step="1">
+    <label for="signatureCorner">الموضع</label><select id="signatureCorner">
+      <option value="right-bottom">أسفل اليمين</option><option value="left-bottom">أسفل اليسار</option>
+      <option value="right-top">أعلى اليمين</option><option value="left-top">أعلى اليسار</option>
+    </select></div>
+    <div class="row"><button type="button" id="signatureShow">معاينة الموضع</button><button type="button" id="signatureSave" class="primary" disabled>إنشاء النسخة</button><button type="button" id="signatureClose">إغلاق</button></div>
+    <p id="signatureStatus" role="status"></p>
+    <canvas id="signaturePreview" aria-label="معاينة الصفحة مع التوقيع" hidden></canvas>
+  </dialog>
   <section class="tools" id="tools" aria-label="أدوات PDF"></section>
   <button id="toolsToggle" type="button" aria-controls="tools" aria-expanded="false">كل الأدوات</button>
   <details class="note" id="offlinePdfPack" hidden>
@@ -324,4 +344,12 @@ addEventListener('load',setupForegroundUpdates,{once:true});
 <script src="./modules/ui-ios-compat.js"></script>
 <script src="./modules/pdf-existing-tools-enhanced.js"></script>
 <script src="./excel-tool.js"></script>
+<script src="./modules/pdf-visual-signature.js"></script>
+<script>
+ExplAppVisualSignature.mount({
+ getSource:()=>pdf&&selected.length===1?{pdf,file:selected[0]}:null,
+ queue:download,
+ lib:PDFLib
+});
+</script>
 </body></html>

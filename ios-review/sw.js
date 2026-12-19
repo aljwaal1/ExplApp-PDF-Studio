@@ -1,7 +1,7 @@
 'use strict';
 importScripts('./modules/offline-pdf-pack.js');
 const {PACK_CACHE,OCR_FILES}=ExplAppOfflinePdfPack;
-const CACHE='explapp-pdf-studio-ios-review-v2';
+const CACHE='explapp-pdf-studio-ios-review-v3';
 const MODULE_SCRIPTS=[
  './core/pdf-studio-utils.js',
  './modules/pdf-compression.js',
@@ -29,7 +29,7 @@ const MODULE_SCRIPTS=[
  './excel-tool.js'
 ];
 
-const CORE=['./explapp-base.v1.css','./explapp-ios.v1.css','./explapp-ui.v1.mjs','./index.html','./manifest.webmanifest','./icon.svg','./modules/offline-pdf-pack.js',...MODULE_SCRIPTS,
+const CORE=['./explapp-base.v1.css','./explapp-ios.v1.css','./explapp-ui.v1.mjs','./index.html','./manifest.webmanifest','./icon.svg','./modules/offline-pdf-pack.js','./modules/pdf-visual-signature.js',...MODULE_SCRIPTS,
  './vendor/pdf.min.js','./vendor/pdf.worker.min.js','./vendor/pdf-lib.min.js','./vendor/jszip.min.js',
  './vendor/xlsx.full.min.js','./vendor/tesseract.min.js'];
 const scope=new URL(self.registration.scope);
