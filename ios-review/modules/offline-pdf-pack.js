@@ -1,6 +1,6 @@
 (function(root){
  'use strict';
- const SHELL_CACHE='explapp-pdf-studio-ios-review-v3';
+ const SHELL_CACHE='explapp-pdf-studio-ios-review-v4';
  const PACK_CACHE='explapp-pdf-ocr-pack-v1';
  const OCR_FILES=Object.freeze([
   './vendor/worker.min.js',
