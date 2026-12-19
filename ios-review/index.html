@@ -58,7 +58,7 @@ main{padding-inline:max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-
 #signaturePreview{display:block;max-width:100%;height:auto;margin:auto;background:white}#signaturePreview[hidden]{display:none}
 #signaturePage{width:5em}#visualSignature button,#openVisualSignature{min-height:44px}#visualSignature select,#visualSignature input{font-size:16px}
 .merge-order{margin-block:.8rem;padding:.8rem;border:1px solid currentColor;border-radius:.85rem}.merge-order h2{font-size:1.05rem}.merge-order-list{padding-inline-start:1.65rem}.merge-order-list li{padding-block:.5rem;overflow-wrap:anywhere}.merge-order-actions{display:flex;gap:.35rem;flex-wrap:wrap}.merge-order-actions button{min-height:44px}.merge-order input{font-size:16px;max-width:100%}
-</style><link rel="stylesheet" href="./explapp-base.v1.css"><link rel="stylesheet" href="./explapp-ios.v1.css"></head><body class="explapp-shell"><header><div class="brand">ExplApp PDF Studio<small>استوديو PDF عربي متكامل</small></div><div class="header-actions"><button id="install" class="install" type="button" hidden>تثبيت</button><span id="net" class="status" role="status">متصل</span></div></header><main><section class="hero"><h1>كل أدوات PDF في مكان واحد</h1><p>اختر ملفًا أو صورًا. المعالجة تبقى على جهازك.</p></section>
+</style><link rel="stylesheet" href="./explapp-base.v1.css"><link rel="stylesheet" href="./explapp-ios.v1.css"><link rel="stylesheet" href="./explapp-reminders.css"><script defer src="./explapp-reminders.js"></script></head><body class="explapp-shell"><header><div class="brand">ExplApp PDF Studio<small>استوديو PDF عربي متكامل</small></div><div class="header-actions"><button id="install" class="install" type="button" hidden>تثبيت</button><span id="net" class="status" role="status">متصل</span></div></header><main><section class="hero"><h1>كل أدوات PDF في مكان واحد</h1><p>اختر ملفًا أو صورًا. المعالجة تبقى على جهازك.</p></section>
 <section class="panel" id="workspace" aria-label="مساحة عمل PDF">
   <div class="drop" id="drop">
     <div class="source-modes" role="group" aria-label="نوع الملف">
@@ -79,6 +79,7 @@ main{padding-inline:max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-
   <div id="info" class="info" role="status"></div>
   <section id="mergeOrder" class="merge-order" aria-labelledby="mergeOrderTitle" hidden><h2 id="mergeOrderTitle" tabindex="-1">ترتيب الملفات في النسخة المدمجة</h2><ol id="mergeOrderList" class="merge-order-list"></ol><label for="mergeAdd">إضافة ملفات دون استبدال الاختيار</label><input id="mergeAdd" type="file" accept=".pdf,application/pdf" multiple><p id="mergeOrderStatus" role="status"></p></section>
   <button type="button" id="openVisualSignature" class="secondary">إضافة توقيع بخط اليد</button>
+  <button type="button" class="secondary" data-explapp-reminder data-reminder-title="مراجعة ملفات PDF">تذكير على الآيفون</button>
   <p id="signatureEntryStatus" role="status"></p>
   <dialog id="visualSignature" aria-labelledby="signatureTitle">
     <h2 id="signatureTitle">توقيع بخط اليد</h2>

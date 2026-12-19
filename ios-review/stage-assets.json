@@ -1,6 +1,8 @@
 {
   "overlay": [
     "index.html",
+    "explapp-reminders.js",
+    "explapp-reminders.css",
     "sw.js",
     "explapp-base.v1.css",
     "explapp-ios.v1.css",
