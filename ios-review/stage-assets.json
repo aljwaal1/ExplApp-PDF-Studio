@@ -6,7 +6,8 @@
     "explapp-ios.v1.css",
     "explapp-ui.v1.mjs",
     "modules/offline-pdf-pack.js",
-    "modules/pdf-visual-signature.js"
+    "modules/pdf-visual-signature.js",
+    "modules/pdf-merge-order.js"
   ],
   "root": [
     "core/pdf-studio-utils.js",
